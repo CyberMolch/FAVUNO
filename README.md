@@ -1,0 +1,86 @@
+# FAVUNO Player
+
+Nativer IPTV-Player für Android-Smartphones und -Tablets. Dein Fernsehen. Dein Programm.
+
+FAVUNO spielt Live-TV, Filme und Serien aus **eigenen** Quellen ab: Xtream-Codes-Zugang, M3U-Link oder lokale M3U-Datei, mit Programmführer aus XMLTV. Die App enthält keine Sender und keine Zugänge. Ein Demomodus mit erfundenen Beispieldaten funktioniert ohne Internet.
+
+> **Entwicklungsstand.** Name und Logo sind für eine Veröffentlichung noch nicht rechtlich freigegeben.
+
+## Installieren
+
+1. Unter [Releases](https://github.com/CyberMolch/FAVUNO/releases) die Datei `FAVUNO-Player-<Version>.apk` auf das Gerät laden (Android 8.0 oder neuer).
+2. Datei öffnen und die Installation aus dieser Quelle einmalig erlauben.
+
+**Aktualisieren:** neue APK einfach über die vorhandene App installieren, nicht vorher deinstallieren. Listen, Favoriten, Einstellungen und Abspielpositionen bleiben erhalten.
+
+`-debug.apk` ist dieselbe App als Debug-Variante zum Entwickeln. Beide haben dieselbe Signatur und lassen sich gegenseitig ersetzen.
+
+## Bauen
+
+Benötigt werden JDK 17 oder neuer und das Android SDK (Plattform 37.1, Build-Tools 37.0.0). Android Studio installiert beides beim Öffnen des Projekts. Ohne Android Studio den SDK-Pfad in `local.properties` eintragen (`sdk.dir=…`) oder `ANDROID_HOME` setzen.
+
+| Zweck | Linux / macOS | Windows |
+| --- | --- | --- |
+| Debug-APK | `./gradlew assembleDebug` | `gradlew.bat assembleDebug` |
+| Optimierte APK, Entwicklungssignatur | `./gradlew assemblePreview` | `gradlew.bat assemblePreview` |
+| Tests | `./gradlew testDebugUnitTest` | `gradlew.bat testDebugUnitTest` |
+| Lint | `./gradlew lintDebug` | `gradlew.bat lintDebug` |
+
+APKs liegen danach unter `app/build/outputs/apk/`. Bildschirmfotos aller Ansichten in beiden Ausrichtungen erzeugt `./gradlew testDebugUnitTest -PfavunoScreenshots=/pfad/zum/ordner`.
+
+## Updates ausliefern
+
+1. In `app/build.gradle.kts` `versionCode` um mindestens 1 erhöhen und `versionName` anpassen. Android lehnt kleinere Nummern ab.
+2. Wurde eine Entity geändert: `FavunoDatabase.VERSION` erhöhen und eine Migration in `MIGRATIONS` ergänzen. Das neue Schema landet beim Bauen in `app/schemas/` und gehört ins Repository. Der Test `SettingsAndMigrationTest` öffnet jedes frühere Schema mit der aktuellen Version und schlägt fehl, wenn die Migration fehlt.
+3. Bauen, testen und die APK als neues Release anhängen.
+
+`applicationId` (`app.favuno.player`) und Signatur dürfen sich nicht ändern, sonst ist kein Update über die bestehende Installation möglich.
+
+### Signatur
+
+- **Entwicklung (`debug`, `preview`):** signiert mit `signing/favuno-dev.keystore`. Der Schlüssel liegt absichtlich im Repository, damit Builds von jedem Rechner übereinander installierbar sind. Er ist damit **öffentlich**: Jeder könnte eine APK mit derselben Signatur bauen. Installiere deshalb nur APKs aus diesem Repository.
+- **Produktion (`release`):** braucht einen eigenen, geheimen Schlüssel. Ohne ihn erzeugt `assembleRelease` bewusst eine unsignierte APK.
+
+Eigenen Schlüssel erzeugen und außerhalb des Projekts sicher aufbewahren (geht er verloren, sind keine Updates mehr möglich):
+
+```
+keytool -genkeypair -v -keystore favuno-release.jks -alias favuno -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Danach `keystore.properties` im Projektordner anlegen (wird von Git ignoriert):
+
+```
+storeFile=/pfad/zu/favuno-release.jks
+storePassword=…
+keyAlias=favuno
+keyPassword=…
+```
+
+Alternativ gelten die Umgebungsvariablen `FAVUNO_KEYSTORE_FILE`, `FAVUNO_KEYSTORE_PASSWORD`, `FAVUNO_KEY_ALIAS` und `FAVUNO_KEY_PASSWORD`. Der Wechsel vom Entwicklungs- auf den Produktionsschlüssel erfordert einmalig eine Neuinstallation und damit eine neue Einrichtung. Er sollte deshalb vor der ersten Weitergabe an andere erfolgen.
+
+## Aufbau
+
+Kotlin, Jetpack Compose, ein Modul, schlankes Schichtenmodell.
+
+| Ordner in `app/src/main/java/app/favuno/player` | Inhalt |
+| --- | --- |
+| `data` | Quellen-Repository, Room, Parser für M3U und XMLTV, Xtream-Client, Verschlüsselung, Einstellungen, Demo |
+| `domain` | Kontostatus und Restlaufzeit |
+| `playback` | eine gemeinsame Media3-Sitzung für Vorschau und Vollbild |
+| `reminders`, `work` | Erinnerungen und Hintergrundaktualisierung |
+| `ui` | Navigation, Design und Ansichten |
+
+Versionen sind in `gradle/libs.versions.toml` fest vorgegeben: Gradle 9.9.4, Android Gradle Plugin 9.5.3, Kotlin 2.4.21, Compose BOM 2026.12.00, Media3 1.11.2, Room 2.8.5. `minSdk` 26, `targetSdk` 37.
+
+### Entscheidungen
+
+- **Unverschlüsselte Quellen:** `http` ist auf Netzwerkebene blockiert, bis es für eine Quelle ausdrücklich erlaubt wird. Das gilt auch für Weiterleitungen, Bilder und die Wiedergabe.
+- **Zugangsdaten:** mit AES-256-GCM verschlüsselt (Google Tink, Hauptschlüssel im Android Keystore), nie in Protokollen oder Backups. Ohne „Anmeldung merken“ existieren sie nur im Arbeitsspeicher.
+- **Aktualisierung:** neue Daten ersetzen alte erst nach vollständigem Import. Schlägt sie fehl, bleibt der letzte Stand.
+- **Live-Wiedergabe:** endet, sobald weder Live-TV noch der Player sichtbar ist, damit keine Verbindung beim Anbieter belegt bleibt. Pause gibt es nur, wenn der Stream sie unterstützt.
+- **Demo:** Sender und Sendungen sind erfunden. Echte Sendernamen und Logos aus der Designvorlage wurden nicht übernommen.
+- **Jugendschutz:** gesperrte Inhalte werden schon in den Datenbankabfragen gefiltert, also auch in Suche, Verlauf und bei Direktaufrufen.
+
+## Lizenzen
+
+Die Lizenztexte der verwendeten Bibliotheken, Schriften und Symbole liegen in `app/src/main/assets/licenses` und sind in der App unter App-Info & Hilfe lesbar. Für den Quellcode von FAVUNO selbst ist noch keine Lizenz festgelegt.

@@ -1,0 +1,14 @@
+{
+  "user_info": {
+    "auth": 1,
+    "status": "Active",
+    "exp_date": "1801078920",
+    "active_cons": "0",
+    "max_connections": "1"
+  },
+  "server_info": {
+    "url": "example.invalid",
+    "timezone": "Europe/Berlin",
+    "timestamp_now": 1798659720
+  }
+}

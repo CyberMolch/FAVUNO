@@ -1,0 +1,7 @@
+#EXTM3U
+#EXTINF:-1 tvg-id="demo.1" tvg-name="Favuno Eins" group-title="Test",Favuno Eins
+https://example.invalid/live/eins/index.m3u8
+#EXTINF:-1 tvg-id="demo.2" group-title="Test",Küste, Nord
+./streams/zwei.ts
+#EXTINF:-1 tvg-id="demo.3" group-title="Ohne EPG",Demo Drei
+https://example.invalid/live/drei.ts

@@ -1,0 +1,10 @@
+<resources>
+  <color name="favuno_background">#0B101B</color>
+  <color name="favuno_surface">#18212E</color>
+  <color name="favuno_accent">#70C5FF</color>
+  <color name="favuno_text">#F5F7FA</color>
+  <color name="favuno_secondary">#9CAABC</color>
+  <color name="favuno_on_accent">#071725</color>
+  <color name="favuno_live">#EC5059</color>
+  <color name="favuno_navigation">#111B29</color>
+</resources>

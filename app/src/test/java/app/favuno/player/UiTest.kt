@@ -1,0 +1,176 @@
+package app.favuno.player
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.favuno.player.data.prefs.PinResult
+import app.favuno.player.ui.Phase
+import app.favuno.player.ui.Route
+import app.favuno.player.ui.Screen
+import app.favuno.player.ui.Tab
+import app.favuno.player.ui.AppViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/** Oberflaechentests mit der echten Activity, ohne Netzwerk. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h892dp-notlong-port-xhdpi")
+class UiTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val container get() = (rule.activity.application as FavunoApp).container
+    private val model get() = androidx.lifecycle.ViewModelProvider(rule.activity)[AppViewModel::class.java]
+
+    /** Robolectric haelt die Uhr an. Verzoegerungen wie das Entprellen der Suche brauchen Vorlauf. */
+    private fun tick() = rule.runOnUiThread { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60)) }
+    private fun await(text: String) = rule.waitUntil(15_000) { tick(); rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitTag(tag: String) = rule.waitUntil(15_000) { tick(); rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+    private fun openDemo() {
+        runBlocking { container.settings.update { it.copy(autoLive = false) } }
+        await("Demo ansehen"); rule.onNodeWithText("Demo ansehen").performScrollTo().performClick(); await("Meine Sender")
+    }
+    private fun rotate(landscape: Boolean) { RuntimeEnvironment.setQualifiers(if (landscape) "w920dp-h440dp-notlong-land-xhdpi" else "w412dp-h892dp-notlong-port-xhdpi"); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
+
+    @Test fun erststartZeigtAssistentMitDreiWegen() {
+        await("Willkommen bei FAVUNO")
+        for (t in listOf("Xtream Codes", "M3U-Link", "Lokale M3U-Datei", "Einrichtung starten")) rule.onNodeWithText(t).assertExists()
+        rule.onNodeWithText("Einrichtung starten").performScrollTo().performClick()
+        await("Server-URL")
+        rule.onNodeWithTag("submit").performClick()
+        await("Diese Adresse ist nicht gültig. Beispiel: https://tv.example.org:443")
+        rule.onNode(hasSetTextAction() and hasContentDescription("Server-URL")).performScrollTo().performTextInput("http://tv.example.org")
+        rule.onNode(hasSetTextAction() and hasContentDescription("Benutzername")).performScrollTo().performTextInput("nutzer")
+        rule.onNode(hasSetTextAction() and hasContentDescription("Passwort")).performScrollTo().performTextInput("geheim")
+        rule.onNodeWithTag("submit").performClick()
+        // http ohne ausdrueckliche Erlaubnis verbindet nicht
+        await("Die Adresse beginnt mit http://. Nutze https:// oder erlaube die unverschlüsselte Verbindung ausdrücklich.")
+        // Eingaben ueberstehen das Drehen
+        rotate(true)
+        rule.onNode(hasSetTextAction() and hasContentDescription("Server-URL")).assertTextContains("http://tv.example.org")
+        assertEquals(Phase.SETUP, model.phase.value)
+    }
+
+    @Test fun navigationUndZurueck() {
+        openDemo()
+        listOf("Live-TV" to "Senderliste", "Multi-EPG" to "Jetzt", "Filme" to "Weiter mit Orbit 9", "Serien" to "Weiter mit Kaltwasser · S1 F2", "Einstellungen" to "Startassistent").forEachIndexed { i, (_, expect) -> rule.onNodeWithTag("nav${i + 1}").performClick(); await(expect) }
+        rule.onNodeWithTag("prefHELP").performScrollTo().performClick(); await("Lizenzen")
+        rule.onNodeWithText("Lizenzen").performScrollTo().performClick(); await("Lucide (ISC)")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Datenschutz")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Startassistent")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Meine Sender")
+        assertEquals(0, model.tab.value)
+    }
+
+    @Test fun drehenErhaeltSeiteSucheUndSender() {
+        openDemo()
+        rule.runOnUiThread { model.go(Screen.SEARCH) }; await("Wonach suchst du?")
+        rule.onNode(hasSetTextAction()).performTextInput("orbit"); await("Orbit 9")
+        rotate(true); await("Orbit 9")
+        rule.onNode(hasSetTextAction()).assertTextContains("orbit")
+        assertEquals(Screen.SEARCH, model.stack.value.last().screen)
+        rule.runOnUiThread { model.openChannel("live:fjord") }; await("Tages-EPG")
+        rotate(false); await("Tages-EPG")
+        assertEquals("live:fjord", model.channelKey.value); assertEquals(Tab.LIVE.ordinal, model.tab.value)
+    }
+
+    @Test fun favoritUndMerkliste() {
+        openDemo()
+        rule.runOnUiThread { model.setLiveMode(0); model.openTab(Tab.LIVE) }; await("Blick nach Norden")
+        rule.onNodeWithContentDescription("ARENA 1 als Favorit").performClick()
+        rule.waitUntil(10_000) { "live:arena" !in model.favorites.value }
+        rule.runOnUiThread { model.go(Screen.DETAIL, "movie:4") }; await("Burnout")
+        rule.onNodeWithText("Merken").performScrollTo().performClick(); await("Gemerkt")
+        assertTrue(runBlocking { container.db.user().isMarked(container.session.source.value!!.id, "watchlist", "movie:4") })
+    }
+
+    @Test fun jugendschutzSperrtBereiche() {
+        openDemo()
+        runBlocking { container.settings.setPin("2580"); container.settings.update { it.copy(parental = true) }; container.db.user().lock(app.favuno.player.data.db.LockEntity(container.session.source.value!!.id, "Krimi")) }
+        rule.waitUntil(10_000) { container.session.settings.value?.parental == true }
+        assertNull(runBlocking { model.resolve("episode:2:1:2") })
+        // Der PIN-Dialog selbst wird im Emulator geprueft: Material-Dialoge kommen unter Robolectric nicht zur Ruhe.
+        rule.runOnUiThread { assertNull(model.pinRequest.value); model.withPin { }; assertNotEquals(null, model.pinRequest.value); model.pinRequest.value = null }
+        assertEquals(PinResult.Wrong, runBlocking { container.settings.checkPin("0000") }); assertEquals(PinResult.Ok, runBlocking { container.settings.checkPin("2580") })
+        rule.runOnUiThread { container.session.unlocked.value = true; model.go(Screen.SOURCES) }
+        await("Liste hinzufügen")
+        assertNotEquals(null, runBlocking { model.resolve("episode:2:1:2") })
+    }
+
+    @Test fun wechselAbbrechenBehaeltQuelle() {
+        openDemo()
+        val id = container.session.source.value!!.id
+        rule.runOnUiThread { model.go(Screen.SETUP, "new") }; await("Willkommen bei FAVUNO")
+        rule.onNodeWithText("Einrichtung starten").performScrollTo().performClick(); await("Server-URL")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Willkommen bei FAVUNO")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Meine Sender")
+        assertEquals(id, container.session.source.value!!.id)
+    }
+
+    @Test fun kleinesDisplayMitGrosserSchrift() {
+        openDemo()
+        RuntimeEnvironment.setFontScale(1.6f); RuntimeEnvironment.setQualifiers("w320dp-h568dp-notlong-port-xhdpi"); rule.activityRule.scenario.recreate()
+        for (t in Tab.entries) { rule.runOnUiThread { model.openTab(t) }; rule.waitForIdle(); shot("klein_${t.name.lowercase()}") }
+        RuntimeEnvironment.setFontScale(1f)
+    }
+
+    // ---- Bildschirmfotos fuer den Vergleich mit den Referenzen: ./gradlew testDebugUnitTest -PfavunoScreenshots=<Ordner> ----
+
+    private fun shot(name: String) {
+        val dir = System.getProperty("favuno.screenshots").orEmpty().ifEmpty { return }
+        rule.waitForIdle(); repeat(6) { Thread.sleep(60); rule.waitForIdle() }
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(bitmap)) }
+        File(dir).mkdirs(); File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun ansichtenHochUndQuer() {
+        await("Willkommen bei FAVUNO"); shot("h_setup"); rotate(true); shot("q_setup"); rotate(false)
+        rule.onNodeWithText("Einrichtung starten").performScrollTo().performClick(); await("Server-URL"); shot("h_credentials"); rotate(true); shot("q_credentials"); rotate(false)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Demo ansehen")
+        openDemo()
+        runBlocking { container.settings.update { it.copy(profileName = "Sven") } }
+        val pages: List<Pair<String, () -> Unit>> = listOf(
+            "home" to { model.openTab(Tab.HOME) }, "live" to { model.setLiveMode(1); model.openTab(Tab.LIVE) }, "channels" to { model.setLiveMode(0) }, "epg" to { model.openTab(Tab.EPG) }, "films" to { model.openTab(Tab.FILMS) },
+            "series" to { model.openTab(Tab.SERIES) }, "prefs" to { model.openTab(Tab.PREFS) }, "detail" to { model.go(Screen.DETAIL, "series:2") }, "account" to { model.back(); model.go(Screen.ACCOUNT) }, "sources" to { model.back(); model.go(Screen.SOURCES) },
+            "list" to { model.back(); model.go(Screen.LIST) }, "rem" to { model.back(); model.go(Screen.REMINDERS) }, "help" to { model.back(); model.go(Screen.HELP) }, "kids" to { model.back(); model.go(Screen.PARENTAL) },
+            "player" to { model.back(); model.go(Screen.PLAYER_PREFS) }, "audio" to { model.back(); model.go(Screen.AUDIO) }, "data" to { model.back(); model.go(Screen.DATA) }, "find" to { model.back(); model.go(Screen.SEARCH) },
+        )
+        for (landscape in listOf(false, true)) {
+            rotate(landscape)
+            for ((name, open) in pages) { rule.runOnUiThread(open); rule.waitForIdle(); Thread.sleep(150); shot((if (landscape) "q_" else "h_") + name) }
+        }
+    }
+}

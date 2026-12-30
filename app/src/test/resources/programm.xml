@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tv>
+ <channel id="demo.1"><display-name>Favuno Eins</display-name></channel>
+ <channel id="demo.2"><display-name>Küste, Nord</display-name></channel>
+ <programme start="20261230201500 +0100" stop="20261230210000 +0100" channel="demo.1"><title lang="de">Abendprogramm</title></programme>
+ <programme start="20261230210000 +0100" stop="20261230213000 +0100" channel="demo.1"><title lang="de">Spätjournal</title></programme>
+ <programme start="20261230191500 +0000" stop="20261230204500 +0000" channel="demo.2"><title lang="de">Horizont</title></programme>
+</tv>

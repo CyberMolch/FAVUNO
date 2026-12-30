@@ -1,0 +1,41 @@
+{
+  "now_epoch_seconds": 1798659720,
+  "cases": [
+    {
+      "exp_date": "1801078920",
+      "expected": "Noch 28 Tage"
+    },
+    {
+      "exp_date": 1798918920000,
+      "expected": "Noch 3 Tage"
+    },
+    {
+      "exp_date": 1798746120,
+      "expected": "Noch 1 Tag"
+    },
+    {
+      "exp_date": 1798746119,
+      "expected": "Unter 24 Std."
+    },
+    {
+      "exp_date": 1798659720,
+      "expected": "Abgelaufen"
+    },
+    {
+      "exp_date": 1798659718,
+      "expected": "Abgelaufen"
+    },
+    {
+      "exp_date": 0,
+      "expected": "Laufzeit unbekannt"
+    },
+    {
+      "exp_date": null,
+      "expected": "Laufzeit unbekannt"
+    },
+    {
+      "exp_date": "defekt",
+      "expected": "Laufzeit unbekannt"
+    }
+  ]
+}
