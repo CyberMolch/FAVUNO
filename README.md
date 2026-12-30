@@ -8,12 +8,12 @@ FAVUNO spielt Live-TV, Filme und Serien aus **eigenen** Quellen ab: Xtream-Codes
 
 ## Installieren
 
-1. Unter [Releases](https://github.com/CyberMolch/FAVUNO/releases) die Datei `FAVUNO-Player-<Version>.apk` auf das Gerät laden (Android 8.0 oder neuer).
+1. Die neueste Datei aus dem Ordner [`apk`](apk) auf das Gerät laden (Android 8.0 oder neuer), zum Beispiel [FAVUNO-Player-1.0.0.apk](https://github.com/CyberMolch/FAVUNO/raw/main/apk/FAVUNO-Player-1.0.0.apk).
 2. Datei öffnen und die Installation aus dieser Quelle einmalig erlauben.
 
 **Aktualisieren:** neue APK einfach über die vorhandene App installieren, nicht vorher deinstallieren. Listen, Favoriten, Einstellungen und Abspielpositionen bleiben erhalten.
 
-`-debug.apk` ist dieselbe App als Debug-Variante zum Entwickeln. Beide haben dieselbe Signatur und lassen sich gegenseitig ersetzen.
+Selbst gebaute Debug-APKs haben dieselbe Signatur und lassen sich ebenfalls darüber installieren.
 
 ## Bauen
 
@@ -32,7 +32,7 @@ APKs liegen danach unter `app/build/outputs/apk/`. Bildschirmfotos aller Ansicht
 
 1. In `app/build.gradle.kts` `versionCode` um mindestens 1 erhöhen und `versionName` anpassen. Android lehnt kleinere Nummern ab.
 2. Wurde eine Entity geändert: `FavunoDatabase.VERSION` erhöhen und eine Migration in `MIGRATIONS` ergänzen. Das neue Schema landet beim Bauen in `app/schemas/` und gehört ins Repository. Der Test `SettingsAndMigrationTest` öffnet jedes frühere Schema mit der aktuellen Version und schlägt fehl, wenn die Migration fehlt.
-3. Bauen, testen und die APK als neues Release anhängen.
+3. Bauen, testen und die neue APK (`assemblePreview`) unter `apk/` ablegen oder als GitHub-Release anhängen.
 
 `applicationId` (`app.favuno.player`) und Signatur dürfen sich nicht ändern, sonst ist kein Update über die bestehende Installation möglich.
 
