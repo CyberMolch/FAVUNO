@@ -20,6 +20,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.favuno.player.data.prefs.PinResult
 import app.favuno.player.ui.Phase
@@ -103,6 +106,43 @@ class UiTest {
         rule.runOnUiThread { model.openChannel("live:fjord") }; await("Tages-EPG")
         rotate(false); await("Tages-EPG")
         assertEquals("live:fjord", model.channelKey.value); assertEquals(Tab.LIVE.ordinal, model.tab.value)
+    }
+
+    @Test fun sucheAusFilmenUndSerien() {
+        openDemo()
+        rule.runOnUiThread { model.openTab(Tab.FILMS) }; await("Weiter mit Orbit 9")
+        rule.onAllNodes(hasContentDescription("Filme durchsuchen")).onFirst().performClick(); await("Wonach suchst du?")
+        rule.onNode(hasSetTextAction()).performTextInput("ORBIT"); await("Filme · 1")
+        rule.onNode(hasTestTag("searchResults")).assertIsDisplayed(); rule.onNodeWithText("Orbit 9").assertIsDisplayed()
+        // Im falschen Bereich fuehrt ein Knopf zu allen Treffern
+        rule.onNodeWithText("Serien · 0").performScrollTo().performClick(); await("Überall suchen")
+        rule.onNodeWithText("Überall suchen").performClick(); await("Orbit 9")
+        rule.onNodeWithText("Orbit 9").performClick(); await("Details")
+        assertEquals("movie:", model.stack.value.last().arg.take(6))
+        // Zurueck bleibt die Suche erhalten, beim Verlassen wird sie geleert
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Orbit 9")
+    }
+
+    @Test fun wischenRegeltHelligkeitUndLautstaerke() {
+        openDemo()
+        val audio = rule.activity.getSystemService(android.media.AudioManager::class.java)
+        val stream = android.media.AudioManager.STREAM_MUSIC
+        audio.setStreamVolume(stream, 3, 0)
+        fun light() = rule.activity.window.attributes.screenBrightness
+        rule.runOnUiThread { model.go(Screen.PLAYER, "live:fjord") }; awaitTag("player")
+        fun swipe(x: Float, from: Float, to: Float) { rule.onNodeWithTag("player").performTouchInput { swipe(Offset(width * x, height * from), Offset(width * x, height * to), 400) }; rule.waitForIdle() }
+        swipe(.85f, .8f, .65f); val louder = audio.getStreamVolume(stream); assertTrue("$louder", louder > 3); assertEquals(-1f, light())
+        swipe(.85f, .2f, .75f); assertEquals(0, audio.getStreamVolume(stream))
+        swipe(.15f, .8f, .2f); assertEquals(1f, light()); assertEquals(0, audio.getStreamVolume(stream))
+        swipe(.15f, .2f, .8f); assertEquals(.02f, light())
+        rotate(true); awaitTag("player"); assertEquals(.02f, light()); rotate(false); awaitTag("player"); assertEquals(.02f, light())
+        // Am Rand gehoert das Wischen dem System
+        swipe(.15f, .995f, .5f); assertEquals(.02f, light())
+        rule.runOnUiThread { model.back() }; rule.waitUntil(5_000) { tick(); light() == -1f }
+        // Abgeschaltet passiert nichts
+        runBlocking { container.settings.update { it.copy(swipeControls = false) } }; rule.waitUntil(5_000) { tick(); model.settings.value?.swipeControls == false }
+        rule.runOnUiThread { model.go(Screen.PLAYER, "live:fjord") }; awaitTag("player")
+        swipe(.15f, .8f, .2f); assertEquals(-1f, light())
     }
 
     @Test fun favoritUndMerkliste() {

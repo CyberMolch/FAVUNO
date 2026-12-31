@@ -41,6 +41,7 @@ data class Settings(
     val parental: Boolean = false,
     val hasPin: Boolean = false,
     val reminderLeadMinutes: Int = 5,
+    val swipeControls: Boolean = true,
 )
 
 sealed interface PinResult {
@@ -59,6 +60,7 @@ class SettingsStore(private val store: DataStore<Preferences>, private val now: 
         val subs = booleanPreferencesKey("subtitles"); val subLang = stringPreferencesKey("subtitle_language"); val subScale = floatPreferencesKey("subtitle_scale")
         val refresh = intPreferencesKey("refresh_hours"); val wifi = booleanPreferencesKey("refresh_wifi"); val parental = booleanPreferencesKey("parental")
         val pin = stringPreferencesKey("pin"); val pinFails = intPreferencesKey("pin_fails"); val pinUntil = longPreferencesKey("pin_until"); val lead = intPreferencesKey("reminder_lead")
+        val swipe = booleanPreferencesKey("swipe_controls")
     }
 
     val flow: Flow<Settings> = store.data.map { p ->
@@ -67,7 +69,7 @@ class SettingsStore(private val store: DataStore<Preferences>, private val now: 
             p[K.source], p[K.profile] ?: d.profileName, p[K.sw] ?: d.softwareDecoder, enumOr(p[K.buffer], d.buffer), enumOr(p[K.format], d.liveFormat),
             p[K.autoLive] ?: d.autoLive, p[K.autoNext] ?: d.autoNext, p[K.zoom] ?: d.zoom, p[K.audio] ?: d.audioLanguage, p[K.subs] ?: d.subtitles,
             p[K.subLang] ?: d.subtitleLanguage, p[K.subScale] ?: d.subtitleScale, p[K.refresh] ?: d.refreshHours, p[K.wifi] ?: d.refreshWifiOnly,
-            p[K.parental] ?: d.parental, p[K.pin] != null, p[K.lead] ?: d.reminderLeadMinutes,
+            p[K.parental] ?: d.parental, p[K.pin] != null, p[K.lead] ?: d.reminderLeadMinutes, p[K.swipe] ?: d.swipeControls,
         )
     }.distinctUntilChanged()
 
@@ -81,7 +83,7 @@ class SettingsStore(private val store: DataStore<Preferences>, private val now: 
             p[K.profile] = s.profileName; p[K.sw] = s.softwareDecoder; p[K.buffer] = s.buffer.name; p[K.format] = s.liveFormat.name
             p[K.autoLive] = s.autoLive; p[K.autoNext] = s.autoNext; p[K.zoom] = s.zoom; p[K.audio] = s.audioLanguage; p[K.subs] = s.subtitles
             p[K.subLang] = s.subtitleLanguage; p[K.subScale] = s.subtitleScale; p[K.refresh] = s.refreshHours; p[K.wifi] = s.refreshWifiOnly
-            p[K.parental] = s.parental; p[K.lead] = s.reminderLeadMinutes
+            p[K.parental] = s.parental; p[K.lead] = s.reminderLeadMinutes; p[K.swipe] = s.swipeControls
         }
     }
 

@@ -148,10 +148,11 @@ fun PlayerScreen(app: AppViewModel, key: String) {
         return used
     }
 
+    val swipe = rememberSwipeControls(app)
     val wide = LocalWindow.current.wide
     val toggleLabel = stringResource(R.string.controls_toggle)
 
-    Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Color.Black) else Modifier).onPreviewKeyEvent { key(it.nativeKeyEvent) }.focusRequester(root).clickable(null, null, onClickLabel = toggleLabel) { controls = !controls }.testTag("player")) {
+    Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Color.Black) else Modifier).onPreviewKeyEvent { key(it.nativeKeyEvent) }.focusRequester(root).swipeControls(swipe, !tv && !tracks && settings?.swipeControls != false).clickable(null, null, onClickLabel = toggleLabel) { controls = !controls }.testTag("player")) {
         val stage = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth().align(Alignment.Center)
         Box(stage.then(if (wide) Modifier else Modifier.aspectRatio(16f / 9f))) {
             if (s.status != PlayStatus.PLAYING && s.videoHeight == 0) Art(image, Modifier.fillMaxSize(), R.drawable.ic_tv_minimal_play)
@@ -196,6 +197,7 @@ fun PlayerScreen(app: AppViewModel, key: String) {
                 }
             }
         }
+        SwipeIndicator(swipe)
         if (tracks) TrackSheet(s.audio, s.text, { app.playback.select(it) }) { tracks = false }
     }
 }

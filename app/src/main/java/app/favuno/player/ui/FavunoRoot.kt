@@ -25,6 +25,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -75,6 +77,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -150,6 +153,7 @@ fun FavunoRoot(app: AppViewModel, coldStart: Boolean) = FavunoTheme {
     if (intro) Intro(ready = phase != Phase.LOADING) { intro = false }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Main(app: AppViewModel) {
     val stack by app.stack.collectAsStateWithLifecycle()
@@ -165,10 +169,13 @@ private fun Main(app: AppViewModel) {
     // Systemleisten folgen der Seite, nicht der Lebensdauer des Players. So stimmen sie auch nach dem Drehen.
     val view = LocalView.current
     val fullscreen = route?.screen == Screen.PLAYER
-    LaunchedEffect(fullscreen) {
+    // Aeltere Android-Versionen verwerfen das Ausblenden waehrend der Drehung, deshalb wird es danach wiederholt.
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(fullscreen, windowFocused) {
         val bars = (view.context as? Activity)?.let { WindowCompat.getInsetsController(it.window, view) } ?: return@LaunchedEffect
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (fullscreen) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+        if (!fullscreen) bars.show(WindowInsetsCompat.Type.systemBars())
+        else for (wait in longArrayOf(0, 500, 1500, 3000)) { delay(wait); bars.hide(WindowInsetsCompat.Type.systemBars()) }
     }
 
     val watching by remember { app.playback.state.map { it.active }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
@@ -198,7 +205,8 @@ private fun Main(app: AppViewModel) {
                 Box(Modifier.fillMaxSize().then(insets)) { if (target == null) Tabs(app, tab) else Sub(app, target) }
             }
         }
-        if (route?.screen?.full != true) Box(Modifier.onFocusChanged { barFocus = it.hasFocus }) { NavBar(if (route == null) tab else -1) { info.byBar = true; app.openTab(Tab.entries[it]) } }
+        // Bei offener Handytastatur gehoert der Platz dem Inhalt.
+        if (route?.screen?.full != true && (tv || !WindowInsets.isImeVisible)) Box(Modifier.onFocusChanged { barFocus = it.hasFocus }) { NavBar(if (route == null) tab else -1) { info.byBar = true; app.openTab(Tab.entries[it]) } }
     } }
 }
 
@@ -254,7 +262,7 @@ private fun Sub(app: AppViewModel, route: Route) {
         Screen.PLAYER_PREFS -> PlayerPrefsScreen(app)
         Screen.AUDIO -> AudioScreen(app)
         Screen.DATA -> DataScreen(app)
-        Screen.SEARCH -> SearchScreen(app)
+        Screen.SEARCH -> SearchScreen(app, route.arg)
     }
 }
 

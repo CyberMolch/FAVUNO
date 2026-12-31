@@ -1,5 +1,6 @@
 package app.favuno.player.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,12 +39,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -71,6 +80,7 @@ import app.favuno.player.data.db.MediaRow
 import app.favuno.player.data.db.ProgressEntity
 import app.favuno.player.data.net.ErrorKind
 import app.favuno.player.data.net.SourceException
+import app.favuno.player.domain.SearchTerms
 import app.favuno.player.ui.AppViewModel
 import app.favuno.player.ui.Formats
 import app.favuno.player.ui.Screen
@@ -96,6 +106,7 @@ import app.favuno.player.ui.components.initialFocus
 import app.favuno.player.ui.components.keepHorizontalScroll
 import app.favuno.player.ui.components.tap
 import app.favuno.player.ui.components.tile
+import app.favuno.player.ui.theme.LocalTv
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Sky
 import app.favuno.player.ui.theme.Type
@@ -142,7 +153,7 @@ fun CatalogScreen(app: AppViewModel, series: Boolean) {
         TopBar(stringResource(if (series) R.string.nav_series else R.string.nav_films), modifier = Modifier.padding(horizontal = w.pad)) {
             if (w.wide && resumeText != null) LinkText(resumeText, Modifier.weight(1.6f, false), R.drawable.ic_play_fill) { app.openKey(resume!!.itemKey) }
             IconBtn(R.drawable.ic_bookmark, R.string.watchlist, 20.dp) { app.go(Screen.LIST) }
-            IconBtn(R.drawable.ic_search, R.string.search) { app.go(Screen.SEARCH) }
+            IconBtn(R.drawable.ic_search, if (series) R.string.search_series else R.string.search_films) { app.go(Screen.SEARCH, (if (series) SearchScope.SERIES else SearchScope.FILMS).name) }
         }
         val list = categories ?: return@Column
         if (list.isEmpty()) { Empty(if (series) R.drawable.ic_gallery_vertical_end else R.drawable.ic_clapperboard, stringResource(if (series) R.string.no_series_title else R.string.no_films_title), stringResource(R.string.no_library_text), Modifier.weight(1f)); return@Column }
@@ -165,9 +176,8 @@ private fun PosterGrid(state: LazyGridState, modifier: Modifier, content: androi
 }
 
 @Composable
-private fun Poster(row: MediaRow?, onClick: (String) -> Unit) {
+private fun Poster(row: MediaRow?, strip: Boolean = LocalWindow.current.run { wide && !tall }, onClick: (String) -> Unit) {
     val w = LocalWindow.current
-    val strip = w.wide && !w.tall
     Column(Modifier.then(if (strip) Modifier.width((w.width - 96.dp) / 5).fillMaxHeight() else Modifier.fillMaxWidth()).tap { row?.let { onClick(it.media.key) } }.semantics(mergeDescendants = true) { }) {
         Framed((if (strip) Modifier.weight(1f).heightIn(max = 240.dp) else Modifier.aspectRatio(.68f)).fillMaxWidth()) {
             Art(row?.media?.poster, Modifier.fillMaxSize(), if (row?.media?.kind == MediaKind.SERIES) R.drawable.ic_gallery_vertical_end else R.drawable.ic_clapperboard)
@@ -198,47 +208,94 @@ fun WatchlistScreen(app: AppViewModel) {
     }
 }
 
+enum class SearchScope(val label: Int) { ALL(R.string.all), LIVE(R.string.nav_live), FILMS(R.string.nav_films), SERIES(R.string.nav_series) }
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-class SearchViewModel(app: AppViewModel, private val saved: androidx.lifecycle.SavedStateHandle) : ViewModel() {
-    data class Result(val query: String = "", val channels: List<ChannelEntity> = emptyList(), val media: List<MediaRow> = emptyList())
+class SearchViewModel(app: AppViewModel, start: SearchScope, private val saved: androidx.lifecycle.SavedStateHandle) : ViewModel() {
+    data class Result(val query: String = "", val channels: List<ChannelEntity> = emptyList(), val films: List<MediaRow> = emptyList(), val series: List<MediaRow> = emptyList())
     val query = saved.getStateFlow("query", "")
+    val scope = saved.getStateFlow("scope", start)
     fun setQuery(q: String) { saved["query"] = q }
+    fun setScope(s: SearchScope) { saved["scope"] = s }
+    fun reset(start: SearchScope) { setQuery(""); setScope(start) }
     private val db = app.container.db
-    val result = combine(app.session.gate, query.debounce { if (it.isEmpty()) 0L else 180L }) { g, q -> g to q.trim() }.mapLatest { (g, q) ->
-        if (q.isEmpty()) return@mapLatest Result()
-        val pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        Result(q, db.channels().search(g.first, pattern, g.second), db.media().search(g.first, pattern, g.second))
+    val result = combine(app.session.gate, query.debounce { if (it.isBlank()) 0L else 180L }) { g, q -> g to q.trim() }.mapLatest { (g, q) ->
+        val t = SearchTerms(q)
+        if (t.isEmpty) return@mapLatest Result()
+        Result(
+            q, db.channels().search(g.first, t.a, t.b, t.c, g.second),
+            db.media().search(g.first, MediaKind.MOVIE, t.a, t.b, t.c, t.prefix, g.second), db.media().search(g.first, MediaKind.SERIES, t.a, t.b, t.c, t.prefix, g.second),
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Result())
 }
 
+/** [arg]: Bereich, aus dem die Suche geoeffnet wurde. */
 @Composable
-fun SearchScreen(app: AppViewModel) {
-    val model = viewModel { SearchViewModel(app, createSavedStateHandle()) }
+fun SearchScreen(app: AppViewModel, arg: String) {
+    val start = SearchScope.entries.firstOrNull { it.name == arg } ?: SearchScope.ALL
+    val model = viewModel(key = "search:$arg") { SearchViewModel(app, start, createSavedStateHandle()) }
     val query by model.query.collectAsStateWithLifecycle()
+    val scope by model.scope.collectAsStateWithLifecycle()
     val r by model.result.collectAsStateWithLifecycle()
     val w = LocalWindow.current
+    val tv = LocalTv.current
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
     val grid = rememberLazyGridState()
+    LaunchedEffect(r.query, scope) { grid.scrollToItem(0) }
+    // Wer durch die Treffer blaettert, braucht die Tastatur nicht mehr.
+    LaunchedEffect(grid) { snapshotFlow { grid.isScrollInProgress }.collect { if (it && !tv) keyboard?.hide() } }
+    val hint = stringResource(when (scope) { SearchScope.ALL -> R.string.search_hint; SearchScope.LIVE -> R.string.channel_search; SearchScope.FILMS -> R.string.search_films; SearchScope.SERIES -> R.string.search_series })
     val field: @Composable (Modifier) -> Unit = { m ->
-        Field(stringResource(R.string.search), R.drawable.ic_search, query, model::setQuery, m.focusRequester(focus), stringResource(R.string.search_hint), KeyboardOptions(imeAction = ImeAction.Search), showLabel = false, trailing = if (query.isEmpty()) null else { { IconBtn(R.drawable.ic_x, R.string.clear, 16.dp) { model.setQuery("") } } })
+        Field(
+            stringResource(R.string.search), R.drawable.ic_search, query, model::setQuery, m.focusRequester(focus), hint, KeyboardOptions(imeAction = ImeAction.Search),
+            KeyboardActions(onSearch = { keyboard?.hide(); if (tv) focusManager.moveFocus(FocusDirection.Down) }), showLabel = false,
+            trailing = if (query.isEmpty()) null else { { IconBtn(R.drawable.ic_x, R.string.clear, 16.dp) { model.setQuery("") } } },
+        )
     }
+    val leave = { model.reset(start); app.back() }
+    BackHandler { leave() }
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(stringResource(R.string.search), { model.setQuery(""); app.back() }, Modifier.padding(horizontal = w.pad)) { if (w.wide) field(Modifier.width((w.width * .51f).coerceAtMost(560.dp))); IconBtn(R.drawable.ic_bookmark, R.string.watchlist, 20.dp) { app.go(Screen.LIST) } }
+        TopBar(stringResource(R.string.search), leave, Modifier.padding(horizontal = w.pad)) { if (w.wide) field(Modifier.width((w.width * .51f).coerceAtMost(560.dp))); IconBtn(R.drawable.ic_bookmark, R.string.watchlist, 20.dp) { app.go(Screen.LIST) } }
         if (!w.wide) field(Modifier.padding(horizontal = w.pad))
+        ChipRow(Modifier.padding(horizontal = w.pad)) {
+            SearchScope.entries.forEach { o ->
+                val count = when (o) { SearchScope.ALL -> 0; SearchScope.LIVE -> r.channels.size; SearchScope.FILMS -> r.films.size; SearchScope.SERIES -> r.series.size }
+                Chip(stringResource(o.label) + if (r.query.isNotEmpty() && o != SearchScope.ALL) " · $count" else "", o == scope) { model.setScope(o) }
+            }
+        }
+        val channels = if (scope == SearchScope.ALL || scope == SearchScope.LIVE) r.channels else emptyList()
+        val films = if (scope == SearchScope.ALL || scope == SearchScope.FILMS) r.films else emptyList()
+        val series = if (scope == SearchScope.ALL || scope == SearchScope.SERIES) r.series else emptyList()
         when {
-            r.query.isEmpty() -> Empty(R.drawable.ic_search, stringResource(R.string.search_start_title), stringResource(R.string.search_start_text), Modifier.weight(1f))
-            r.channels.isEmpty() && r.media.isEmpty() -> Empty(R.drawable.ic_search, stringResource(R.string.search_none_title), stringResource(R.string.search_none_text, r.query), Modifier.weight(1f))
-            else -> {
-                if (r.channels.isNotEmpty()) {
-                    Heading(stringResource(R.string.nav_live), Modifier.padding(horizontal = w.pad, vertical = 10.dp), Type.h2)
-                    ChipRow(Modifier.padding(horizontal = w.pad)) { r.channels.forEach { c -> Row(Modifier.heightIn(min = 52.dp).tap { model.setQuery(""); app.openChannel(c.key) }.tile().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (c.logo != null) ChannelLogo(c, width = 40.dp); Text(c.name, style = Type.labelBold, maxLines = 1) } } }
+            query.isBlank() -> Empty(R.drawable.ic_search, stringResource(R.string.search_start_title), stringResource(R.string.search_start_text), Modifier.weight(1f).verticalScroll(rememberScrollState()))
+            r.query.isEmpty() -> Loading(modifier = Modifier.weight(1f))
+            channels.isEmpty() && films.isEmpty() && series.isEmpty() -> Empty(R.drawable.ic_search, stringResource(R.string.search_none_title), stringResource(R.string.search_none_text, r.query), Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                if (scope != SearchScope.ALL && r.channels.size + r.films.size + r.series.size > 0) Secondary(stringResource(R.string.search_everywhere), R.drawable.ic_search) { model.setScope(SearchScope.ALL) }
+            }
+            // Eine gemeinsame, senkrecht scrollende Liste: So bleiben Filme und Serien auch bei offener Tastatur erreichbar.
+            else -> LazyVerticalGrid(
+                GridCells.Fixed(if (w.wide) 5 else (w.width / 150.dp).toInt().coerceIn(3, 6)), Modifier.weight(1f).fillMaxWidth().testTag("searchResults"), grid, PaddingValues(start = w.pad, end = w.pad, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (w.wide) 12.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                fun head(title: Int) = item(key = "head$title", span = { GridItemSpan(maxLineSpan) }) { Heading(stringResource(title), Modifier.padding(top = 8.dp), Type.h2) }
+                if (channels.isNotEmpty()) {
+                    head(R.string.nav_live)
+                    if (scope == SearchScope.LIVE) items(channels, key = { it.key }, span = { GridItemSpan(maxLineSpan) }) { c -> ChannelHit(c, Modifier.fillMaxWidth()) { model.reset(start); app.openChannel(c.key) } }
+                    else item(key = "channels", span = { GridItemSpan(maxLineSpan) }) { ChipRow { channels.forEach { c -> ChannelHit(c) { model.reset(start); app.openChannel(c.key) } } } }
                 }
-                if (r.media.isNotEmpty()) { Heading(stringResource(R.string.films_and_series), Modifier.padding(horizontal = w.pad, vertical = 10.dp), Type.h2); PosterGrid(grid, Modifier.weight(1f)) { items(r.media, key = { it.media.key }) { Poster(it) { key -> app.go(Screen.DETAIL, key) } } } }
+                if (films.isNotEmpty()) { head(R.string.nav_films); items(films, key = { it.media.key }) { Poster(it, strip = false) { key -> app.go(Screen.DETAIL, key) } } }
+                if (series.isNotEmpty()) { head(R.string.nav_series); items(series, key = { it.media.key }) { Poster(it, strip = false) { key -> app.go(Screen.DETAIL, key) } } }
             }
         }
     }
 }
+
+@Composable
+private fun ChannelHit(c: ChannelEntity, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Row(modifier.heightIn(min = 52.dp).tap(onClick = onClick).tile().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (c.logo != null) ChannelLogo(c, width = 40.dp); Text(c.name, style = Type.labelBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
 // ---- Details ----
 

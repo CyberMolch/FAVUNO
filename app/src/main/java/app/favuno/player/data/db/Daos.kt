@@ -59,8 +59,12 @@ interface ChannelDao {
     @Query("SELECT * FROM channels WHERE sourceId = :sourceId ORDER BY position") suspend fun all(sourceId: Long): List<ChannelEntity>
     @Query("SELECT c.* FROM channels c WHERE c.sourceId = :sourceId AND c.`key` = :key AND $CHANNEL_VISIBLE")
     suspend fun find(sourceId: Long, key: String, showLocked: Boolean): ChannelEntity?
-    @Query("SELECT c.* FROM channels c WHERE c.sourceId = :sourceId AND $CHANNEL_VISIBLE AND c.name LIKE :pattern ESCAPE '\\' ORDER BY c.position LIMIT 60")
-    suspend fun search(sourceId: Long, pattern: String, showLocked: Boolean): List<ChannelEntity>
+    /** Alle Muster aus [SearchTerms] muessen passen, unbenutzte sind „*". */
+    @Query(
+        """SELECT c.* FROM channels c WHERE c.sourceId = :sourceId AND $CHANNEL_VISIBLE
+        AND c.name GLOB :a AND c.name GLOB :b AND c.name GLOB :c ORDER BY c.position LIMIT 60""",
+    )
+    suspend fun search(sourceId: Long, a: String, b: String, c: String, showLocked: Boolean): List<ChannelEntity>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(items: List<ChannelEntity>)
     @Query("DELETE FROM channels WHERE sourceId = :sourceId") suspend fun clear(sourceId: Long)
     @Query("UPDATE channels SET epgKey = :epgKey WHERE sourceId = :sourceId AND `key` = :key") suspend fun setEpgKey(sourceId: Long, key: String, epgKey: String?)
@@ -94,9 +98,11 @@ interface MediaDao {
     fun observeCover(sourceId: Long, kind: MediaKind, showLocked: Boolean): Flow<MediaEntity?>
     @Query(
         """SELECT m.*, p.positionMs, p.durationMs FROM media m LEFT JOIN progress p ON p.sourceId = m.sourceId AND p.`key` = m.`key` AND p.completed = 0
-        WHERE m.sourceId = :sourceId AND $MEDIA_VISIBLE AND m.title LIKE :pattern ESCAPE '\' ORDER BY m.title LIMIT 120""",
+        WHERE m.sourceId = :sourceId AND m.kind = :kind AND $MEDIA_VISIBLE
+        AND m.title GLOB :a AND m.title GLOB :b AND m.title GLOB :c
+        ORDER BY m.title GLOB :prefix DESC, m.title LIMIT 150""",
     )
-    suspend fun search(sourceId: Long, pattern: String, showLocked: Boolean): List<MediaRow>
+    suspend fun search(sourceId: Long, kind: MediaKind, a: String, b: String, c: String, prefix: String, showLocked: Boolean): List<MediaRow>
     @Query(
         """SELECT m.*, p.positionMs, p.durationMs FROM media m JOIN marks k ON k.sourceId = m.sourceId AND k.`key` = m.`key` AND k.kind = 'watchlist'
         LEFT JOIN progress p ON p.sourceId = m.sourceId AND p.`key` = m.`key` AND p.completed = 0

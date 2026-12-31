@@ -114,7 +114,6 @@
     <string name="file_no_picker">Auf diesem Gerät gibt es keine Dateiauswahl. Nutze stattdessen einen M3U-Link.</string>
     <string name="file_types">.m3u oder .m3u8</string>
     <string name="fill_screen">Bild füllend anzeigen</string>
-    <string name="films_and_series">Filme und Serien</string>
     <string name="finish">Einrichtung abschließen</string>
     <string name="finish_without">Ohne Favoriten starten</string>
     <string name="fit_screen">Ganzes Bild anzeigen</string>
@@ -279,6 +278,12 @@
     <string name="saved">Gemerkt</string>
     <string name="search">Suche</string>
     <string name="search_hint">Sender, Filme und Serien durchsuchen</string>
+    <string name="search_everywhere">Überall suchen</string>
+    <string name="search_films">Filme durchsuchen</string>
+    <string name="search_series">Serien durchsuchen</string>
+    <string name="percent">%1$d %%</string>
+    <string name="pref_swipe">Helligkeit und Lautstärke wischen</string>
+    <string name="pref_swipe_sub">Im Vollbild links nach oben oder unten wischen für die Helligkeit, rechts für die Lautstärke.</string>
     <string name="search_none_text">Zu „%1$s“ gibt es in dieser Liste keinen Treffer.</string>
     <string name="search_none_title">Nichts gefunden</string>
     <string name="search_start_text">Durchsucht werden Sender, Filme und Serien der aktiven Liste.</string>

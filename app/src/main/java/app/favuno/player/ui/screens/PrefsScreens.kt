@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -96,6 +96,7 @@ import app.favuno.player.ui.components.ToggleRow
 import app.favuno.player.ui.components.TopBar
 import app.favuno.player.ui.components.tap
 import app.favuno.player.ui.components.tile
+import app.favuno.player.ui.theme.LocalTv
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Sky
 import app.favuno.player.ui.theme.Type
@@ -341,6 +342,7 @@ fun PlayerPrefsScreen(app: AppViewModel) {
         ToggleRow(stringResource(R.string.pref_auto_live), s.autoLive, sub = stringResource(R.string.pref_auto_live_sub)) { v -> app.save { it.copy(autoLive = v) } }
         ToggleRow(stringResource(R.string.pref_auto_next), s.autoNext) { v -> app.save { it.copy(autoNext = v) } }
         ToggleRow(stringResource(R.string.pref_zoom), s.zoom, sub = stringResource(R.string.pref_zoom_sub)) { v -> app.save { it.copy(zoom = v) } }
+        if (!LocalTv.current) ToggleRow(stringResource(R.string.pref_swipe), s.swipeControls, sub = stringResource(R.string.pref_swipe_sub)) { v -> app.save { it.copy(swipeControls = v) } }
         Sub(stringResource(R.string.pref_restart_note), maxLines = 3)
     }
 }
