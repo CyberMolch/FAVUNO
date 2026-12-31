@@ -147,6 +147,7 @@ fun PrefsScreen(app: AppViewModel) {
         Item(R.drawable.ic_calendar_days, R.string.data_title, if (counts.withEpg > 0) pluralStringResource(R.plurals.channels_with_epg, counts.withEpg, counts.withEpg) else stringResource(R.string.no_epg_short), Screen.DATA),
         Item(R.drawable.ic_shield_check, R.string.parental_title, stringResource(if (set.parental) R.string.active else R.string.off), Screen.PARENTAL),
         Item(R.drawable.ic_list_video, R.string.sources_title, pluralStringResource(R.plurals.lists, sources.size, sources.size), Screen.SOURCES),
+        Item(R.drawable.ic_eye_off, R.string.hidden_title, stringResource(R.string.hidden_sub), Screen.HIDDEN),
         Item(R.drawable.ic_volume_2, R.string.audio_title, if (set.subtitles) stringResource(R.string.subtitles_active) else languageText(set.audioLanguage), Screen.AUDIO),
         Item(R.drawable.ic_circle_question_mark, R.string.help_title, stringResource(R.string.version_short, BuildConfig.VERSION_NAME), Screen.HELP),
         Item(R.drawable.ic_bell, R.string.reminders_title, stringResource(R.string.reminders_count, reminders?.size ?: 0), Screen.REMINDERS),
@@ -160,12 +161,11 @@ fun PrefsScreen(app: AppViewModel) {
                     Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 95.dp).tap { app.go(i.screen, i.arg) }.testTag("pref${i.screen}").tile().padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { SquareIcon(i.icon); Texts(i.title, i.sub, Modifier.weight(1f)); Glyph(R.drawable.ic_chevron_right, 16.dp, Sky.secondary) }
                 } }
             } else {
-                items.dropLast(1).chunked(2).forEach { row ->
+                items.chunked(2).forEach { row ->
                     Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) { row.forEach { i ->
                         Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 129.dp).tap { app.go(i.screen, i.arg) }.testTag("pref${i.screen}").tile().padding(13.dp), Arrangement.spacedBy(9.dp)) { Row(Modifier.fillMaxWidth()) { SquareIcon(i.icon); Box(Modifier.weight(1f)); Glyph(R.drawable.ic_chevron_right, 16.dp, Sky.secondary, modifier = Modifier.padding(top = 9.dp)) }; Texts(i.title, i.sub) }
                     } }
                 }
-                items.last().let { i -> Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).tap { app.go(i.screen, i.arg) }.testTag("pref${i.screen}").tile().padding(13.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { SquareIcon(i.icon); Texts(i.title, i.sub, Modifier.weight(1f)); Glyph(R.drawable.ic_chevron_right, 16.dp, Sky.secondary) } }
             }
         }
     }
@@ -248,6 +248,7 @@ fun AccountScreen(app: AppViewModel) {
             if (src.type == SourceType.DEMO) Cta(stringResource(R.string.setup_source), R.drawable.ic_arrow_right) { app.go(Screen.SETUP, "new") }
             else if (problem) { Cta(stringResource(R.string.fix_credentials), R.drawable.ic_arrow_right) { app.go(Screen.SETUP, "edit:${src.id}") }; Secondary(stringResource(R.string.refresh), R.drawable.ic_refresh_cw) { app.refresh(src.id) } }
             else { Cta(stringResource(R.string.refresh), R.drawable.ic_refresh_cw) { app.refresh(src.id) }; Secondary(stringResource(R.string.setup_source), R.drawable.ic_settings) { app.go(Screen.SETUP, "edit:${src.id}") } }
+            Secondary(stringResource(R.string.switch_account), R.drawable.ic_list_video) { app.go(Screen.SOURCES) }
         }
     }
     if (profile) InputDialog(stringResource(R.string.profile), stringResource(R.string.profile_name), s?.profileName.orEmpty(), { profile = false }) { n -> app.save { it.copy(profileName = n.take(40)) }; profile = false }

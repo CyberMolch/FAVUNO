@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -111,7 +112,7 @@ val HeroRadius = RoundedCornerShape(14.dp)
  * Druckfeedback (150 ms) und sichtbarer Fokusrahmen. Am Fernseher ist der Rahmen kraeftiger, und nach „Zurueck"
  * liegt der Fokus wieder auf dem Element, ueber das man die Seite verlassen hat.
  */
-fun Modifier.tap(shape: Shape = Radius, enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit) = composed {
+fun Modifier.tap(shape: Shape = Radius, enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, longLabel: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) = composed {
     val tv = LocalTv.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -128,7 +129,7 @@ fun Modifier.tap(shape: Shape = Radius, enabled: Boolean = true, role: Role? = R
     graphicsLayer { scaleX = scale; scaleY = scale }
         .then(if (focused) Modifier.border(if (tv) 3.dp else 2.dp, if (tv) Color.White else Sky.accent, shape) else Modifier)
         .then(if (tv) Modifier.focusRequester(requester) else Modifier)
-        .clickable(source, null, enabled, label, role) { left = tv; onClick() }
+        .combinedClickable(source, null, enabled, label, role, longLabel, onLongClick) { left = tv; onClick() }
 }
 
 /** Startpunkt der Fernbedienung auf einer Seite. [polite]: nur, wenn seit dem Seitenwechsel niemand den Fokus gesetzt oder bewegt hat. */

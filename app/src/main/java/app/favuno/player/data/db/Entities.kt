@@ -142,7 +142,7 @@ data class ProgramEntity(
     val image: String? = null,
 )
 
-/** Favoriten und Merkliste. Bleiben beim Aktualisieren einer Liste erhalten. */
+/** Favoriten, Merkliste und Ausgeblendetes. Bleiben beim Aktualisieren einer Liste erhalten. */
 @Entity(
     tableName = "marks", primaryKeys = ["sourceId", "kind", "key"],
     foreignKeys = [ForeignKey(SourceEntity::class, ["id"], ["sourceId"], onDelete = ForeignKey.CASCADE)],
@@ -151,6 +151,10 @@ data class MarkEntity(val sourceId: Long, val kind: String, val key: String, val
     companion object {
         const val FAVORITE = "favorite"
         const val WATCHLIST = "watchlist"
+        /** Einzelner Sender. */
+        const val HIDDEN = "hidden"
+        /** Kategorie, Schluessel „LIVE|Name", „MOVIE|Name" oder „SERIES|Name". */
+        const val HIDDEN_CATEGORY = "hidden_category"
     }
 }
 

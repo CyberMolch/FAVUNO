@@ -160,11 +160,14 @@ fun LiveScreen(app: AppViewModel, visible: Boolean) {
         if (!visible || current == null) return@LaunchedEffect
         val chosen = app.channelKey.value == current.key
         if (settings?.autoLive == true || chosen) app.playback.play(Playable.Live(current))
+        // Der laufende Sender wurde ausgeblendet: nicht unsichtbar weiterspielen.
+        else if (app.playback.state.value.item.let { it != null && it.key != current.key }) app.playback.stop()
         model.ensureEpg(current)
     }
 
     if (!s.loaded) { Loading(modifier = Modifier.fillMaxSize()); return }
-    if (current == null) { Empty(R.drawable.ic_tv_minimal_play, stringResource(R.string.no_channels), stringResource(R.string.no_channels_text), Modifier.fillMaxSize()) { Secondary(stringResource(R.string.sources_title), R.drawable.ic_list_video) { app.go(Screen.SOURCES) } }; return }
+    if (current == null) { Empty(R.drawable.ic_tv_minimal_play, stringResource(R.string.no_channels), stringResource(R.string.no_channels_text), Modifier.fillMaxSize()) { Secondary(stringResource(R.string.sources_title), R.drawable.ic_list_video) { app.go(Screen.SOURCES) }; Secondary(stringResource(R.string.hidden_title), R.drawable.ic_eye_off) { app.go(Screen.HIDDEN) } }
+        LaunchedEffect(visible) { if (visible) app.playback.stop() }; return }
 
     val program = current.epgKey?.let { s.now[it] }
     val next = s.day.firstOrNull { it.start > now }
@@ -282,16 +285,18 @@ private fun ChannelList(app: AppViewModel, s: LiveState, now: Long, category: St
     // Fernbedienung: OK waehlt den Sender, ein zweites OK oeffnet das Vollbild.
     val tv = LocalTv.current
     val shown = remember(s.channels, active) { if (active == null) s.channels else s.channels.filter { it.category == active } }
-    if (s.categories.size > 1) ChipRow(Modifier.padding(top = 4.dp)) { Chip(stringResource(R.string.all), active == null) { onCategory(null) }; s.categories.forEach { c -> Chip(c, c == active) { onCategory(c) } } }
+    ChipRow(Modifier.padding(top = 4.dp)) { if (s.categories.size > 1) { Chip(stringResource(R.string.all), active == null) { onCategory(null) }; s.categories.forEach { c -> Chip(c, c == active) { onCategory(c) } } }; Chip(stringResource(R.string.hide_action), icon = R.drawable.ic_eye_off, accent = true) { app.go(Screen.HIDDEN) } }
+    var hide by remember { mutableStateOf<ChannelEntity?>(null) }
+    hide?.let { c -> HideDialog(app, c) { hide = null } }
     LazyColumn(modifier.fillMaxWidth().padding(top = 8.dp), list, contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(if (LocalWindow.current.wide) 6.dp else 8.dp)) {
-        items(shown, key = { it.key }) { c -> ChannelRow(c, c.epgKey?.let { s.now[it] }, now, c.key == s.current?.key, c.key in favorites, { app.toggleFavorite(c.key) }) { if (tv && c.key == s.current?.key) app.openPlayer(Playable.Live(c)) else app.selectChannel(c.key) } }
+        items(shown, key = { it.key }) { c -> ChannelRow(c, c.epgKey?.let { s.now[it] }, now, c.key == s.current?.key, c.key in favorites, { app.toggleFavorite(c.key) }, { hide = c }) { if (tv && c.key == s.current?.key) app.openPlayer(Playable.Live(c)) else app.selectChannel(c.key) } }
     }
 }
 
 @Composable
-private fun ChannelRow(c: ChannelEntity, p: ProgramEntity?, now: Long, active: Boolean, favorite: Boolean, onFavorite: () -> Unit, onClick: () -> Unit) =
+private fun ChannelRow(c: ChannelEntity, p: ProgramEntity?, now: Long, active: Boolean, favorite: Boolean, onFavorite: () -> Unit, onHide: () -> Unit, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().tile(active), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min = if (LocalWindow.current.wide) 55.dp else 66.dp).tap(onClick = onClick).semantics { selected = active }.padding(start = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = if (LocalWindow.current.wide) 55.dp else 66.dp).tap(longLabel = stringResource(R.string.hide_action), onLongClick = onHide, onClick = onClick).semantics { selected = active }.padding(start = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             ChannelLogo(c, width = 56.dp)
             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { Text(p?.title ?: c.name, style = Type.bodyBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Sub(if (p != null) "${c.name} · ${Formats.range(p.start, p.stop)}" else c.category.ifEmpty { stringResource(R.string.no_program) }) }
             if (p != null) TrackBar(fraction(p, now), Modifier.width(44.dp))

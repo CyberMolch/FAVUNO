@@ -104,6 +104,7 @@ import app.favuno.player.ui.screens.DetailScreen
 import app.favuno.player.ui.screens.EpgScreen
 import app.favuno.player.ui.screens.EventScreen
 import app.favuno.player.ui.screens.HelpScreen
+import app.favuno.player.ui.screens.HiddenScreen
 import app.favuno.player.ui.screens.HomeScreen
 import app.favuno.player.ui.screens.LicensesScreen
 import app.favuno.player.ui.screens.LiveScreen
@@ -260,6 +261,7 @@ private fun Sub(app: AppViewModel, route: Route) {
         Screen.LICENSES -> LicensesScreen(app)
         Screen.PARENTAL -> ParentalScreen(app)
         Screen.PLAYER_PREFS -> PlayerPrefsScreen(app)
+        Screen.HIDDEN -> HiddenScreen(app)
         Screen.AUDIO -> AudioScreen(app)
         Screen.DATA -> DataScreen(app)
         Screen.SEARCH -> SearchScreen(app, route.arg)

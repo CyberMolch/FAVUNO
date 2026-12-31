@@ -26,10 +26,15 @@ data class ContinueRow(
     val number: Int?,
 )
 
-private const val CHANNEL_VISIBLE =
+private const val CHANNEL_ALLOWED =
     "(:showLocked OR (c.adult = 0 AND NOT EXISTS (SELECT 1 FROM locks l WHERE l.sourceId = c.sourceId AND l.category = c.category)))"
-private const val MEDIA_VISIBLE =
+private const val MEDIA_ALLOWED =
     "(:showLocked OR (m.adult = 0 AND NOT EXISTS (SELECT 1 FROM locks l WHERE l.sourceId = m.sourceId AND l.category = m.category)))"
+
+/** Erlaubt laut Jugendschutz und nicht vom Nutzer ausgeblendet. */
+private const val CHANNEL_VISIBLE = "$CHANNEL_ALLOWED AND NOT EXISTS (SELECT 1 FROM marks x WHERE x.sourceId = c.sourceId AND x.kind = 'hidden' AND x.`key` = c.`key`) " +
+    "AND NOT EXISTS (SELECT 1 FROM marks y WHERE y.sourceId = c.sourceId AND y.kind = 'hidden_category' AND y.`key` = 'LIVE|' || c.category)"
+private const val MEDIA_VISIBLE = "$MEDIA_ALLOWED AND NOT EXISTS (SELECT 1 FROM marks y WHERE y.sourceId = m.sourceId AND y.kind = 'hidden_category' AND y.`key` = m.kind || '|' || m.category)"
 
 @Dao
 interface SourceDao {
@@ -57,8 +62,12 @@ interface ChannelDao {
     @Query("SELECT c.* FROM channels c WHERE c.sourceId = :sourceId AND $CHANNEL_VISIBLE ORDER BY c.position")
     fun observe(sourceId: Long, showLocked: Boolean): Flow<List<ChannelEntity>>
     @Query("SELECT * FROM channels WHERE sourceId = :sourceId ORDER BY position") suspend fun all(sourceId: Long): List<ChannelEntity>
-    @Query("SELECT c.* FROM channels c WHERE c.sourceId = :sourceId AND c.`key` = :key AND $CHANNEL_VISIBLE")
+    @Query("SELECT c.* FROM channels c WHERE c.sourceId = :sourceId AND c.`key` = :key AND $CHANNEL_ALLOWED")
     suspend fun find(sourceId: Long, key: String, showLocked: Boolean): ChannelEntity?
+    /** Fuer die Verwaltung: auch Ausgeblendetes, aber nichts Gesperrtes. */
+    @Query("SELECT c.* FROM channels c WHERE c.sourceId = :sourceId AND $CHANNEL_ALLOWED ORDER BY c.position") fun observeAllowed(sourceId: Long, showLocked: Boolean): Flow<List<ChannelEntity>>
+    @Query("SELECT c.category AS name, COUNT(*) AS count FROM channels c WHERE c.sourceId = :sourceId AND c.category != '' AND $CHANNEL_ALLOWED GROUP BY c.category ORDER BY MIN(c.position)")
+    fun observeAllCategories(sourceId: Long, showLocked: Boolean): Flow<List<CategoryRow>>
     /** Alle Muster aus [SearchTerms] muessen passen, unbenutzte sind „*". */
     @Query(
         """SELECT c.* FROM channels c WHERE c.sourceId = :sourceId AND $CHANNEL_VISIBLE
@@ -91,7 +100,9 @@ interface MediaDao {
         GROUP BY m.category ORDER BY MIN(m.position)""",
     )
     fun observeCategories(sourceId: Long, kind: MediaKind, showLocked: Boolean): Flow<List<CategoryRow>>
-    @Query("SELECT m.* FROM media m WHERE m.sourceId = :sourceId AND m.`key` = :key AND $MEDIA_VISIBLE")
+    @Query("SELECT m.category AS name, COUNT(*) AS count FROM media m WHERE m.sourceId = :sourceId AND m.kind = :kind AND m.category != '' AND $MEDIA_ALLOWED GROUP BY m.category ORDER BY MIN(m.position)")
+    fun observeAllCategories(sourceId: Long, kind: MediaKind, showLocked: Boolean): Flow<List<CategoryRow>>
+    @Query("SELECT m.* FROM media m WHERE m.sourceId = :sourceId AND m.`key` = :key AND $MEDIA_ALLOWED")
     fun observe(sourceId: Long, key: String, showLocked: Boolean): Flow<MediaEntity?>
     @Query("SELECT * FROM media WHERE sourceId = :sourceId AND `key` = :key") suspend fun get(sourceId: Long, key: String): MediaEntity?
     @Query("SELECT m.* FROM media m WHERE m.sourceId = :sourceId AND m.kind = :kind AND m.poster IS NOT NULL AND $MEDIA_VISIBLE ORDER BY m.position LIMIT 1")
@@ -106,7 +117,7 @@ interface MediaDao {
     @Query(
         """SELECT m.*, p.positionMs, p.durationMs FROM media m JOIN marks k ON k.sourceId = m.sourceId AND k.`key` = m.`key` AND k.kind = 'watchlist'
         LEFT JOIN progress p ON p.sourceId = m.sourceId AND p.`key` = m.`key` AND p.completed = 0
-        WHERE m.sourceId = :sourceId AND $MEDIA_VISIBLE ORDER BY k.addedAt DESC""",
+        WHERE m.sourceId = :sourceId AND $MEDIA_ALLOWED ORDER BY k.addedAt DESC""",
     )
     fun observeWatchlist(sourceId: Long, showLocked: Boolean): Flow<List<MediaRow>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(items: List<MediaEntity>)
@@ -151,6 +162,7 @@ interface UserDao {
     @Query("SELECT `key` FROM marks WHERE sourceId = :sourceId AND kind = :kind ORDER BY addedAt") fun observeMarks(sourceId: Long, kind: String): Flow<List<String>>
     @Query("SELECT EXISTS(SELECT 1 FROM marks WHERE sourceId = :sourceId AND kind = :kind AND `key` = :key)") suspend fun isMarked(sourceId: Long, kind: String, key: String): Boolean
     @Upsert suspend fun mark(mark: MarkEntity)
+    @Upsert suspend fun markAll(marks: List<MarkEntity>)
     @Query("DELETE FROM marks WHERE sourceId = :sourceId AND kind = :kind AND `key` = :key") suspend fun unmark(sourceId: Long, kind: String, key: String)
     @Query("DELETE FROM marks WHERE sourceId = :sourceId AND kind = :kind") suspend fun clearMarks(sourceId: Long, kind: String)
 
@@ -163,7 +175,7 @@ interface UserDao {
         """SELECT m.*, p.`key` AS itemKey, p.positionMs, p.durationMs, p.completed, e.season, e.number FROM progress p
         JOIN media m ON m.sourceId = p.sourceId AND m.`key` = p.parentKey
         LEFT JOIN episodes e ON e.sourceId = p.sourceId AND e.`key` = p.`key`
-        WHERE p.sourceId = :sourceId AND p.completed = 0 AND p.positionMs > 0 AND $MEDIA_VISIBLE
+        WHERE p.sourceId = :sourceId AND p.completed = 0 AND p.positionMs > 0 AND $MEDIA_ALLOWED
         AND p.updatedAt = (SELECT MAX(q.updatedAt) FROM progress q WHERE q.sourceId = p.sourceId AND q.parentKey = p.parentKey AND q.completed = 0)
         ORDER BY p.updatedAt DESC LIMIT 20""",
     )

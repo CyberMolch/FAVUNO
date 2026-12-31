@@ -2,6 +2,7 @@ package app.favuno.player
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioManager
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -17,6 +18,7 @@ import app.favuno.player.data.prefs.favunoDataStore
 import app.favuno.player.data.secure.KeystoreSecretBox
 import app.favuno.player.data.secure.SecretBox
 import app.favuno.player.playback.PlaybackController
+import app.favuno.player.playback.VolumeKeeper
 import app.favuno.player.reminders.ReminderManager
 import app.favuno.player.work.RefreshWorker
 import coil3.ImageLoader
@@ -75,6 +77,7 @@ class AppContainer(val context: Context, val box: SecretBox, val db: FavunoDatab
     val sources = SourceRepository(db, http, box, context.contentResolver, now)
     val reminders = ReminderManager(context, db, settings, now)
     val session = Session(scope, db, settings, now)
+    val volume = VolumeKeeper(context.getSystemService(AudioManager::class.java))
     val playback = PlaybackController(context, scope, sources, db, http, settings, now)
 }
 
@@ -86,8 +89,8 @@ open class FavunoApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         container = createContainer()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStop(owner: LifecycleOwner) { container.playback.onBackground(); container.session.unlocked.value = false }
-            override fun onStart(owner: LifecycleOwner) { container.playback.onForeground(); container.scope.launch { refreshOnReturn() } }
+            override fun onStop(owner: LifecycleOwner) { container.playback.onBackground(); container.volume.onBackground(); container.session.unlocked.value = false }
+            override fun onStart(owner: LifecycleOwner) { container.volume.onForeground(); container.playback.onForeground(); container.scope.launch { refreshOnReturn() } }
         })
         startBackgroundWork()
     }

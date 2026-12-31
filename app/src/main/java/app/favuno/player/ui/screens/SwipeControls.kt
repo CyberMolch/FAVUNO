@@ -1,6 +1,5 @@
 package app.favuno.player.ui.screens
 
-import android.media.AudioManager
 import android.provider.Settings
 import android.view.Window
 import android.view.WindowManager
@@ -42,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import app.favuno.player.R
+import app.favuno.player.playback.VolumeKeeper
 import app.favuno.player.ui.AppViewModel
 import app.favuno.player.ui.components.Glyph
 import app.favuno.player.ui.theme.Sky
@@ -53,7 +53,7 @@ enum class SwipeKind { BRIGHTNESS, VOLUME }
 
 /** Wischen im Vollbild: links Helligkeit, rechts Lautstaerke. */
 @Stable
-class SwipeControls(private val window: Window?, private val audio: AudioManager, private val systemBrightness: () -> Float) {
+class SwipeControls(private val window: Window?, private val volume: VolumeKeeper, private val systemBrightness: () -> Float) {
     var kind by mutableStateOf<SwipeKind?>(null)
         private set
     var level by mutableFloatStateOf(0f)
@@ -67,9 +67,9 @@ class SwipeControls(private val window: Window?, private val audio: AudioManager
         private set
 
     fun start(target: SwipeKind) {
-        if (target == SwipeKind.VOLUME && audio.isVolumeFixed) { kind = null; return }
+        if (target == SwipeKind.VOLUME && !volume.adjustable) { kind = null; return }
         kind = target; dragging = true; visible = true
-        level = if (target == SwipeKind.VOLUME) audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) else if (brightness >= 0) brightness else systemBrightness()
+        level = if (target == SwipeKind.VOLUME) volume.level else if (brightness >= 0) brightness else systemBrightness()
     }
 
     fun ignore() { kind = null }
@@ -77,12 +77,7 @@ class SwipeControls(private val window: Window?, private val audio: AudioManager
     fun move(delta: Float) {
         val k = kind ?: return
         level = (level + delta).coerceIn(if (k == SwipeKind.BRIGHTNESS) 0.02f else 0f, 1f)
-        if (k == SwipeKind.BRIGHTNESS) applyBrightness(level)
-        else {
-            val index = (level * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt()
-            // Bei „Bitte nicht stoeren" kann Android die Aenderung ablehnen.
-            if (index != audio.getStreamVolume(AudioManager.STREAM_MUSIC)) runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0) }
-        }
+        if (k == SwipeKind.BRIGHTNESS) applyBrightness(level) else volume.set(level)
     }
 
     fun end() { dragging = false }
@@ -102,7 +97,7 @@ fun rememberSwipeControls(app: AppViewModel): SwipeControls {
     val activity = LocalActivity.current
     val window = activity?.window
     val state = remember(window) {
-        SwipeControls(window, context.getSystemService(AudioManager::class.java)) { runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(.5f).coerceIn(.02f, 1f) }
+        SwipeControls(window, app.container.volume) { runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(.5f).coerceIn(.02f, 1f) }
     }
     // Die Helligkeit uebersteht das Drehen und endet mit dem Vollbild.
     DisposableEffect(state) {

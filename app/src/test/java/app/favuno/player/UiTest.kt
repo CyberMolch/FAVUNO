@@ -145,6 +145,20 @@ class UiTest {
         swipe(.15f, .8f, .2f); assertEquals(-1f, light())
     }
 
+    @Test fun senderAusblendenUndWiederEinblenden() {
+        openDemo()
+        val all = runBlocking { container.db.channels().all(container.settings.current().activeSource!!) }
+        val name = all.first { it.key == "live:fjord" }.name
+        rule.runOnUiThread { model.go(Screen.HIDDEN) }; await("Live-Kategorien")
+        rule.onNode(hasSetTextAction()).performTextInput(name); await("Treffer ausblenden (1)")
+        rule.onNodeWithText("Treffer ausblenden (1)").performClick(); await("Alle einblenden (1)")
+        rule.runOnUiThread { model.openTab(Tab.LIVE); model.setLiveMode(0) }; await("Senderliste")
+        runBlocking { assertEquals(all.size - 1, container.db.channels().observe(all[0].sourceId, true).first().size) }
+        // Aus der Liste heraus fehlt er auch in der Suche, einblenden bringt ihn zurueck
+        rule.runOnUiThread { model.go(Screen.HIDDEN) }; await("Alle einblenden (1)")
+        rule.onNodeWithText("Alle einblenden (1)").performClick(); rule.waitUntil(5_000) { tick(); runBlocking { container.db.channels().observe(all[0].sourceId, true).first().size } == all.size }
+    }
+
     @Test fun favoritUndMerkliste() {
         openDemo()
         rule.runOnUiThread { model.setLiveMode(0); model.openTab(Tab.LIVE) }; await("Blick nach Norden")

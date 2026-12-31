@@ -6,7 +6,9 @@ import app.favuno.player.data.ImportStage
 import app.favuno.player.data.Playable
 import app.favuno.player.data.SourceInput
 import app.favuno.player.data.SourceRepository
+import app.favuno.player.data.db.ChannelHistoryEntity
 import app.favuno.player.data.db.LockEntity
+import app.favuno.player.data.db.MarkEntity
 import app.favuno.player.data.db.MediaKind
 import app.favuno.player.data.db.ProgressEntity
 import app.favuno.player.data.db.SourceType
@@ -232,6 +234,40 @@ class SourceRepositoryTest {
         assertEquals(listOf(key), db.user().observeMarks(a, "favorite").first()); assertNotNull(db.channels().find(a, key, true)); assertEquals(5L, db.user().progress(a, "movie:x")!!.positionMs)
         repo.delete(a)
         assertTrue(db.channels().all(a).isEmpty()); assertEquals(3, db.channels().all(b).size)
+    }
+
+    @Test fun zweiKontenMitGleichenNummernBleibenGetrennt() = runBlocking {
+        fullXtream()
+        val a = repo.createDraft(xtream()); repo.importContent(a); repo.commit(a)
+        val b = repo.createDraft(SourceInput("Zweites", SourceType.XTREAM, SourceSecret(url("/tv/"), "zweiter", "anders"), true, true)); repo.importContent(b); repo.commit(b)
+        assertEquals(listOf(a, b), db.sources().all().map { it.id })
+        // Gleicher Schluessel, aber jedes Konto spielt mit den eigenen Zugangsdaten
+        val urls = listOf(a, b).map { repo.urls(Playable.Live(db.channels().find(it, "live:10", true)!!), null)[0] }
+        assertTrue(urls[0], "/live/nutzer%2F%C3%A4&/" in urls[0]); assertTrue(urls[1], "/live/zweiter/anders/10." in urls[1])
+        db.user().mark(MarkEntity(a, MarkEntity.HIDDEN, "live:10", 1))
+        assertEquals(2, db.channels().observe(a, true).first().size); assertEquals(3, db.channels().observe(b, true).first().size)
+        repo.delete(a); assertEquals(3, db.channels().all(b).size)
+    }
+
+    @Test fun ausgeblendetesFehltInListenUndUeberstehtAktualisierung() = runBlocking {
+        fullXtream()
+        val id = repo.createDraft(xtream()); repo.importContent(id); repo.commit(id)
+        suspend fun live() = db.channels().observe(id, true).first().map { it.key }
+        db.user().mark(MarkEntity(id, MarkEntity.HIDDEN, "live:10", 1))
+        assertEquals(listOf("live:11", "live:12"), live())
+        assertTrue(db.channels().search(id, "*Eins*", "*", "*", true).isEmpty())
+        db.channels().addHistory(ChannelHistoryEntity(id, "live:10", 5)); assertNull(db.channels().lastWatched(id, true))
+        assertNotNull("Erinnerungen und Favoriten bleiben abspielbar", db.channels().find(id, "live:10", true))
+        db.user().mark(MarkEntity(id, MarkEntity.HIDDEN_CATEGORY, "LIVE|XXX", 1)); assertEquals(listOf("live:11"), live())
+        repo.importContent(id); assertEquals(listOf("live:11"), live())
+        // Verwaltung zeigt alles, aber nichts, was der Jugendschutz sperrt
+        assertEquals(3, db.channels().observeAllowed(id, true).first().size); assertEquals(2, db.channels().observeAllowed(id, false).first().size)
+        assertEquals(listOf("Nachrichten"), db.channels().observeAllCategories(id, false).first().map { it.name })
+        // Gleichnamige Kategorien anderer Bereiche sind unabhaengig
+        db.user().mark(MarkEntity(id, MarkEntity.HIDDEN_CATEGORY, "LIVE|Action", 1)); assertEquals(1, db.media().observeCategories(id, MediaKind.MOVIE, true).first().size)
+        db.user().mark(MarkEntity(id, MarkEntity.HIDDEN_CATEGORY, "MOVIE|Action", 1))
+        assertTrue(db.media().observeCategories(id, MediaKind.MOVIE, true).first().isEmpty()); assertTrue(db.media().search(id, MediaKind.MOVIE, "*Film*", "*", "*", "*", true).isEmpty())
+        db.user().unmark(id, MarkEntity.HIDDEN, "live:10"); assertEquals(listOf("live:10", "live:11"), live())
     }
 
     @Test fun jugendschutzGiltInAllenAbfragen() = runBlocking {

@@ -3,9 +3,11 @@ package app.favuno.player.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import app.favuno.player.AppContainer
 import app.favuno.player.data.ImportStage
 import app.favuno.player.data.Playable
+import app.favuno.player.data.db.MarkEntity
 import app.favuno.player.data.db.SourceType
 import app.favuno.player.data.net.ErrorKind
 import app.favuno.player.data.net.SourceException
@@ -26,7 +28,7 @@ import kotlinx.coroutines.launch
 /** Unteransichten. [full]: ohne Navigationsleiste. [locked]: verlangt bei aktivem Jugendschutz die PIN. */
 enum class Screen(val full: Boolean = false, val locked: Boolean = false) {
     SETUP(full = true, locked = true), PLAYER(full = true), DETAIL, ACCOUNT, SOURCES(locked = true), LIST, EVENT, REMINDERS, HELP, LICENSES, PARENTAL(locked = true),
-    PLAYER_PREFS, AUDIO, DATA(locked = true), SEARCH,
+    PLAYER_PREFS, HIDDEN, AUDIO, DATA(locked = true), SEARCH,
 }
 
 data class Route(val screen: Screen, val arg: String = "") {
@@ -128,7 +130,15 @@ class AppViewModel(val container: AppContainer, private val saved: SavedStateHan
     fun toggleFavorite(key: String) = viewModelScope.launch {
         val id = session.source.value?.id ?: return@launch
         val dao = container.db.user()
-        if (dao.isMarked(id, "favorite", key)) dao.unmark(id, "favorite", key) else dao.mark(app.favuno.player.data.db.MarkEntity(id, "favorite", key, container.now()))
+        if (dao.isMarked(id, "favorite", key)) dao.unmark(id, "favorite", key) else dao.mark(MarkEntity(id, "favorite", key, container.now()))
+    }
+
+    /** Blendet Sender oder Kategorien ([kind] aus [MarkEntity]) der aktiven Liste aus oder wieder ein. */
+    fun setHidden(kind: String, keys: List<String>, hidden: Boolean, notify: Boolean = false) = viewModelScope.launch {
+        val id = session.source.value?.id ?: return@launch
+        val dao = container.db.user()
+        if (hidden) dao.markAll(keys.map { MarkEntity(id, kind, it, container.now()) }) else container.db.withTransaction { keys.forEach { dao.unmark(id, kind, it) } }
+        if (notify) message.value = app.favuno.player.R.string.hidden_done
     }
 
     suspend fun activate(id: Long) {
@@ -146,8 +156,10 @@ class AppViewModel(val container: AppContainer, private val saved: SavedStateHan
         phase.first { it != Phase.LOADING }
         val item = container.db.user().reminder(reminderId) ?: return@launch
         activate(item.sourceId)
-        if (container.db.channels().find(item.sourceId, item.channelKey, session.showLocked.first()) != null) openChannel(item.channelKey)
-        else if (container.db.channels().find(item.sourceId, item.channelKey, true) != null) withPin { openChannel(item.channelKey) }
+        // Ausgeblendete Sender fehlen in der Live-Ansicht. Wer eine Erinnerung antippt, will sie trotzdem sehen.
+        val open = suspend { if (container.db.channels().observe(item.sourceId, true).first().any { it.key == item.channelKey }) openChannel(item.channelKey) else openKey(item.channelKey) }
+        if (container.db.channels().find(item.sourceId, item.channelKey, session.showLocked.first()) != null) open()
+        else if (container.db.channels().find(item.sourceId, item.channelKey, true) != null) withPin { viewModelScope.launch { open() } }
         else message.value = app.favuno.player.R.string.not_available
     }
 
