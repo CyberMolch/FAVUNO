@@ -89,8 +89,8 @@ open class FavunoApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         container = createContainer()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStop(owner: LifecycleOwner) { container.playback.onBackground(); container.volume.onBackground(); container.session.unlocked.value = false }
-            override fun onStart(owner: LifecycleOwner) { container.volume.onForeground(); container.playback.onForeground(); container.scope.launch { refreshOnReturn() } }
+            override fun onStop(owner: LifecycleOwner) { container.playback.onBackground(); container.volume.restore(); container.session.unlocked.value = false }
+            override fun onStart(owner: LifecycleOwner) { container.playback.onForeground(); container.scope.launch { refreshOnReturn() } }
         })
         startBackgroundWork()
     }

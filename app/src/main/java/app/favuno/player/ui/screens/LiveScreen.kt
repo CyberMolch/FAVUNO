@@ -199,7 +199,7 @@ private fun Stage(app: AppViewModel, channel: ChannelEntity, program: ProgramEnt
     if (mine) VideoSurface(app.playback, texture = !LocalTv.current, zoom = false, Modifier.fillMaxSize())
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x77000000), .33f to Color.Transparent, .45f to Color.Transparent, 1f to Color(0xED020611))))
     Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 6.dp, top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        LiveBadge(); if (mine) quality(player.videoHeight)?.let { TextBadge(it) }
+        LiveBadge(); if (mine) quality(player.videoWidth, player.videoHeight)?.let { TextBadge(it) }
         Box(Modifier.weight(1f)); IconBtn(R.drawable.ic_maximize, R.string.fullscreen, modifier = Modifier.initialFocus(polite = true)) { app.openPlayer(Playable.Live(channel)) }
     }
     if (mine && player.status == PlayStatus.ERROR) ErrorOverlay(app, player.error, Modifier.align(Alignment.Center))
@@ -216,7 +216,9 @@ private fun Stage(app: AppViewModel, channel: ChannelEntity, program: ProgramEnt
     }
 }
 
-fun quality(height: Int) = when { height >= 2160 -> "4K"; height >= 720 -> "HD"; else -> null }
+/** Die Breite zaehlt mit, denn Kinofilme ohne schwarze Balken haben weniger Zeilen. */
+fun resolutionName(width: Int, height: Int) = when { width >= 3200 || height >= 1800 -> "4K"; width >= 1800 || height >= 1000 -> "Full HD"; width >= 1200 || height >= 700 -> "HD"; else -> "SD" }
+fun quality(width: Int, height: Int) = when (resolutionName(width, height)) { "4K" -> "4K"; "SD" -> null; else -> "HD" }
 
 @Composable
 fun errorText(e: PlayError?) = stringResource(when (e) { PlayError.NETWORK -> R.string.play_error_network; PlayError.REFUSED -> R.string.play_error_refused; PlayError.FORMAT -> R.string.play_error_format; PlayError.INSECURE -> R.string.play_error_insecure; PlayError.ACCESS -> R.string.play_error_access; else -> R.string.play_error_unknown })

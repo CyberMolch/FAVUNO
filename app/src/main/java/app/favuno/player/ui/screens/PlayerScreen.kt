@@ -163,9 +163,9 @@ fun PlayerScreen(app: AppViewModel, key: String) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     IconBtn(R.drawable.ic_arrow_left, R.string.back, 22.dp, onClick = app::back)
                     Heading(title, Modifier.weight(1f))
-                    quality(s.videoHeight)?.let { TextBadge(it) }
+                    quality(s.videoWidth, s.videoHeight)?.let { TextBadge(it) }
                     if (s.isLive) LiveBadge(Modifier.padding(start = 6.dp))
-                    if (s.audio.size > 1 || s.text.isNotEmpty()) IconBtn(R.drawable.ic_captions, R.string.audio_title) { tracks = true }
+                    if (s.videoWidth > 0 || s.audio.size > 1 || s.text.isNotEmpty()) IconBtn(R.drawable.ic_captions, R.string.audio_title) { tracks = true }
                     IconBtn(R.drawable.ic_proportions, if (settings?.zoom == true) R.string.fit_screen else R.string.fill_screen) { touches++; app.save { it.copy(zoom = !it.zoom) } }
                 }
                 Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(if (wide) 34.dp else 20.dp), Alignment.CenterVertically) {
@@ -198,7 +198,7 @@ fun PlayerScreen(app: AppViewModel, key: String) {
             }
         }
         SwipeIndicator(swipe)
-        if (tracks) TrackSheet(s.audio, s.text, { app.playback.select(it) }) { tracks = false }
+        if (tracks) TrackSheet(s.videoWidth, s.videoHeight, s.audio, s.text, { app.playback.select(it) }) { tracks = false }
     }
 }
 
@@ -223,10 +223,12 @@ private fun SeekBar(app: AppViewModel, onTouch: () -> Unit) {
 }
 
 @Composable
-private fun TrackSheet(audio: List<TrackOption>, text: List<TrackOption>, onSelect: (TrackOption?) -> Unit, onClose: () -> Unit) =
+private fun TrackSheet(width: Int, height: Int, audio: List<TrackOption>, text: List<TrackOption>, onSelect: (TrackOption?) -> Unit, onClose: () -> Unit) =
     Box(Modifier.fillMaxSize().background(Color(0x99030913)).focusProperties { onExit = { cancelFocusChange() } }.focusGroup().clickable(null, null, onClick = onClose), Alignment.Center) {
         Column(Modifier.padding(20.dp).widthIn(max = 460.dp).fillMaxWidth().clickable(null, null) { }.tile().verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Heading(stringResource(R.string.audio_title), Modifier.weight(1f), Type.h2); IconBtn(R.drawable.ic_x, R.string.close, modifier = Modifier.initialFocus(), onClick = onClose) }
+            Sub(stringResource(R.string.resolution))
+            Text(if (width > 0 && height > 0) "$width × $height · ${resolutionName(width, height)}" else stringResource(R.string.resolution_unknown), Modifier.padding(start = 8.dp, top = 8.dp, bottom = 14.dp).testTag("resolution"), style = Type.bodyBold)
             if (audio.isNotEmpty()) { Sub(stringResource(R.string.audio_track)); audio.forEach { o -> Option(o.label.ifEmpty { stringResource(R.string.track_n, o.group + 1) }, o.selected) { onSelect(o) } } }
             if (text.isNotEmpty()) { Sub(stringResource(R.string.subtitles), Modifier.padding(top = 8.dp)); Option(stringResource(R.string.off), text.none { it.selected }) { onSelect(null) }; text.forEach { o -> Option(o.label.ifEmpty { stringResource(R.string.track_n, o.group + 1) }, o.selected) { onSelect(o) } } }
         }

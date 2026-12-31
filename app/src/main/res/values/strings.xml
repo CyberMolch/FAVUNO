@@ -296,6 +296,8 @@
     <string name="show_hits">Alle einblenden (%1$d)</string>
     <string name="category_search">Kategorie suchen</string>
     <string name="switch_account">Konto wechseln oder hinzufügen</string>
+    <string name="resolution">Auflösung</string>
+    <string name="resolution_unknown">Noch nicht bekannt</string>
     <string name="search_everywhere">Überall suchen</string>
     <string name="search_films">Filme durchsuchen</string>
     <string name="search_series">Serien durchsuchen</string>

@@ -29,8 +29,6 @@ class MainActivity : ComponentActivity() {
         setContent { FavunoRoot(model, coldStart = savedInstanceState == null) }
     }
 
-    override fun onDestroy() { if (isFinishing) (application as FavunoApp).container.volume.onClosed(); super.onDestroy() }
-
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
 
     private fun handle(intent: Intent) {

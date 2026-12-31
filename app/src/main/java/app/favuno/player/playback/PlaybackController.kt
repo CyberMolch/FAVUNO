@@ -56,6 +56,7 @@ data class PlayerState(
     val status: PlayStatus = PlayStatus.IDLE,
     val error: PlayError? = null,
     val retry: Int = 0,
+    val videoWidth: Int = 0,
     val videoHeight: Int = 0,
     val isLive: Boolean = false,
     /** Bei Live-Signalen nur, wenn der Stream ein suchbares Fenster anbietet. Sonst trennt „Stopp" die Verbindung. */
@@ -265,7 +266,7 @@ class PlaybackController(
             else -> old.status
         }
         _state.value = old.copy(
-            status = status, error = null, videoHeight = p.videoSize.height, isLive = live,
+            status = status, error = null, videoWidth = p.videoSize.width, videoHeight = p.videoSize.height, isLive = live,
             canPause = !live || seekable, canSeek = seekable && (!live || p.duration > 60_000),
             behindLive = live && p.isCurrentMediaItemLive && p.currentLiveOffset > 45_000,
             audio = tracks(p, C.TRACK_TYPE_AUDIO), text = tracks(p, C.TRACK_TYPE_TEXT),

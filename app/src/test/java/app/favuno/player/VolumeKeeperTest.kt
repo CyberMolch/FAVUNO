@@ -1,13 +1,17 @@
 package app.favuno.player
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.favuno.player.playback.VolumeKeeper
+import app.favuno.player.ui.screens.resolutionName
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.AudioDeviceInfoBuilder
 
 @RunWith(AndroidJUnit4::class)
 class VolumeKeeperTest {
@@ -19,25 +23,24 @@ class VolumeKeeperTest {
     @Test fun schliessenStelltDieUrspruenglicheLautstaerkeHer() {
         volume = 4
         keeper.set(.8f); keeper.set(1f); assertEquals(max, volume)
-        keeper.onBackground(); assertEquals(4, volume)
-        // Zurueck in der offenen App gilt der eigene Wert wieder, nach dem Schliessen nicht mehr
-        keeper.onForeground(); assertEquals(max, volume)
-        keeper.onBackground(); keeper.onClosed(); assertEquals(4, volume)
-        keeper.onForeground(); assertEquals(4, volume)
+        keeper.restore(); assertEquals(4, volume)
+        // Danach ausserhalb geaendert: Der neue Wert ist der Ausgangspunkt
+        volume = 6; keeper.restore(); assertEquals(6, volume)
+        keeper.set(0f); keeper.restore(); assertEquals(6, volume)
     }
 
-    @Test fun schliessenOhneHintergrundUndZweiterStart() {
-        volume = 4; keeper.set(1f); keeper.onClosed(); assertEquals(4, volume)
-        volume = 6; keeper.set(0f); keeper.onBackground(); assertEquals(6, volume)
+    @Test fun ohneWischenBleibtAllesUnberuehrt() { volume = 5; keeper.restore(); assertEquals(5, volume) }
+
+    @Test fun wechselndeInterneAusgabenStoerenNicht() {
+        val devices = shadowOf(audio)
+        fun device(type: Int) = AudioDeviceInfoBuilder.newBuilder().setType(type).build()
+        devices.setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))); volume = 4; keeper.set(1f)
+        devices.setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), device(AudioDeviceInfo.TYPE_TELEPHONY))); keeper.restore(); assertEquals(4, volume)
+        // Kopfhoerer angeschlossen: Wert des Lautsprechers nicht uebertragen
+        keeper.set(1f); devices.setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_WIRED_HEADPHONES))); volume = 2; keeper.restore(); assertEquals(2, volume)
     }
 
-    @Test fun ohneWischenBleibtAllesUnberuehrt() { volume = 5; keeper.onBackground(); assertEquals(5, volume); keeper.onForeground(); assertEquals(5, volume) }
-
-    @Test fun aenderungAusserhalbGehtVor() {
-        volume = 4; keeper.set(1f); keeper.onBackground()
-        volume = 2; keeper.onForeground(); assertEquals(2, volume)
-        keeper.onBackground(); assertEquals(2, volume)
-        // Erst weggelegt, aussen geaendert, dann geschlossen
-        keeper.onForeground(); keeper.set(1f); keeper.onBackground(); assertEquals(2, volume); volume = 7; keeper.onClosed(); assertEquals(7, volume)
+    @Test fun aufloesungNamen() {
+        assertEquals(listOf("4K", "4K", "Full HD", "Full HD", "HD", "SD"), listOf(3840 to 2160, 3840 to 1600, 1920 to 1080, 1920 to 800, 1280 to 720, 720 to 576).map { (w, h) -> resolutionName(w, h) })
     }
 }

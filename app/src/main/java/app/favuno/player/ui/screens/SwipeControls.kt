@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.favuno.player.R
 import app.favuno.player.playback.VolumeKeeper
 import app.favuno.player.ui.AppViewModel
@@ -88,6 +90,9 @@ class SwipeControls(private val window: Window?, private val volume: VolumeKeepe
         window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = if (value >= 0) value else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
     }
 
+    /** Zurueck zu den Werten des Geraets. */
+    fun reset() { kind = null; dragging = false; visible = false; applyBrightness(-1f); volume.restore() }
+
     fun release() { window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } } }
 }
 
@@ -99,10 +104,12 @@ fun rememberSwipeControls(app: AppViewModel): SwipeControls {
     val state = remember(window) {
         SwipeControls(window, app.container.volume) { runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(.5f).coerceIn(.02f, 1f) }
     }
-    // Die Helligkeit uebersteht das Drehen und endet mit dem Vollbild.
+    // Schon beim Pausieren: Wer die App aus der Uebersicht wischt, beendet sie womoeglich, bevor ein spaeterer Schritt laeuft.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (activity?.isChangingConfigurations != true) state.reset() }
+    // Die Werte ueberstehen das Drehen und enden mit dem Vollbild.
     DisposableEffect(state) {
         if (app.playerBrightness >= 0) state.applyBrightness(app.playerBrightness)
-        onDispose { app.playerBrightness = if (activity?.isChangingConfigurations == true) state.brightness else -1f; state.release() }
+        onDispose { if (activity?.isChangingConfigurations == true) { app.playerBrightness = state.brightness; state.release() } else { app.playerBrightness = -1f; state.reset() } }
     }
     LaunchedEffect(state.dragging, state.visible) { if (!state.dragging && state.visible) { delay(700); state.visible = false } }
     return state

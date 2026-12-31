@@ -138,7 +138,15 @@ class UiTest {
         rotate(true); awaitTag("player"); assertEquals(.02f, light()); rotate(false); awaitTag("player"); assertEquals(.02f, light())
         // Am Rand gehoert das Wischen dem System
         swipe(.15f, .995f, .5f); assertEquals(.02f, light())
-        rule.runOnUiThread { model.back() }; rule.waitUntil(5_000) { tick(); light() == -1f }
+        // Player schliessen: beides zurueck auf die Werte des Geraets
+        rule.runOnUiThread { model.back() }; rule.waitUntil(5_000) { tick(); light() == -1f && audio.getStreamVolume(stream) == 3 }
+        // App verlassen, waehrend das Vollbild offen ist
+        rule.runOnUiThread { model.go(Screen.PLAYER, "live:fjord") }; awaitTag("player")
+        swipe(.85f, .8f, .2f); swipe(.15f, .8f, .2f); assertTrue(audio.getStreamVolume(stream) > 3); assertEquals(1f, light())
+        rotate(true); awaitTag("player"); assertTrue(audio.getStreamVolume(stream) > 3); rotate(false); awaitTag("player")
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); assertEquals(3, audio.getStreamVolume(stream)); assertEquals(-1f, light())
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); assertEquals(3, audio.getStreamVolume(stream)); assertEquals(-1f, light())
+        rule.runOnUiThread { model.back() }; rule.waitForIdle()
         // Abgeschaltet passiert nichts
         runBlocking { container.settings.update { it.copy(swipeControls = false) } }; rule.waitUntil(5_000) { tick(); model.settings.value?.swipeControls == false }
         rule.runOnUiThread { model.go(Screen.PLAYER, "live:fjord") }; awaitTag("player")
