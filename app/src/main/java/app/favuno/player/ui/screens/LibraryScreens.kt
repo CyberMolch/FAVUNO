@@ -92,6 +92,7 @@ import app.favuno.player.ui.components.Secondary
 import app.favuno.player.ui.components.Sub
 import app.favuno.player.ui.components.TopBar
 import app.favuno.player.ui.components.TrackBar
+import app.favuno.player.ui.components.initialFocus
 import app.favuno.player.ui.components.keepHorizontalScroll
 import app.favuno.player.ui.components.tap
 import app.favuno.player.ui.components.tile
@@ -296,7 +297,7 @@ fun DetailScreen(app: AppViewModel, key: String) {
                 val progress = if (isSeries) next?.let { s.progress[it.key] } else s.progress[m.key]
                 val started = progress != null && !progress.completed && progress.positionMs > 0
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!isSeries || next != null) Cta(stringResource(if (started) R.string.continue_watching else R.string.play), R.drawable.ic_play) { app.openPlayer(if (isSeries) Playable.Episode(m, next!!) else Playable.Movie(m)) }
+                    if (!isSeries || next != null) Cta(stringResource(if (started) R.string.continue_watching else R.string.play), R.drawable.ic_play, Modifier.initialFocus()) { app.openPlayer(if (isSeries) Playable.Episode(m, next!!) else Playable.Movie(m)) }
                     Secondary(stringResource(if (s.saved) R.string.saved else R.string.save), if (s.saved) R.drawable.ic_bookmark_fill else R.drawable.ic_bookmark, onClick = model::toggleSaved)
                     if (started && !isSeries) Secondary(stringResource(R.string.from_start), R.drawable.ic_skip_back) { app.openPlayer(Playable.Movie(m), fromStart = true) }
                 }

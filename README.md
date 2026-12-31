@@ -1,6 +1,6 @@
 # FAVUNO Player
 
-Nativer IPTV-Player für Android-Smartphones und -Tablets. Dein Fernsehen. Dein Programm.
+Nativer IPTV-Player für Android-Smartphones, -Tablets und Fire TV. Dein Fernsehen. Dein Programm.
 
 FAVUNO spielt Live-TV, Filme und Serien aus **eigenen** Quellen ab: Xtream-Codes-Zugang, M3U-Link oder lokale M3U-Datei, mit Programmführer aus XMLTV. Die App enthält keine Sender und keine Zugänge. Ein Demomodus mit erfundenen Beispieldaten funktioniert ohne Internet.
 
@@ -8,12 +8,30 @@ FAVUNO spielt Live-TV, Filme und Serien aus **eigenen** Quellen ab: Xtream-Codes
 
 ## Installieren
 
-1. Die neueste Datei aus dem Ordner [`apk`](apk) auf das Gerät laden (Android 8.0 oder neuer), zum Beispiel [FAVUNO-Player-1.0.0.apk](https://github.com/CyberMolch/FAVUNO/raw/main/apk/FAVUNO-Player-1.0.0.apk).
+1. Die neueste Datei aus dem Ordner [`apk`](apk) auf das Gerät laden (Android 8.0 oder neuer), zum Beispiel [FAVUNO-Player-1.0.1.apk](https://github.com/CyberMolch/FAVUNO/raw/main/apk/FAVUNO-Player-1.0.1.apk).
 2. Datei öffnen und die Installation aus dieser Quelle einmalig erlauben.
 
 **Aktualisieren:** neue APK einfach über die vorhandene App installieren, nicht vorher deinstallieren. Listen, Favoriten, Einstellungen und Abspielpositionen bleiben erhalten.
 
 Selbst gebaute Debug-APKs haben dieselbe Signatur und lassen sich ebenfalls darüber installieren.
+
+### Fire TV
+
+Eine APK passt für Handy, Tablet und Fire TV mit Fire OS 7 oder neuer, zum Beispiel Fire TV Stick 4K Max der 1. und 2. Generation. Geräte mit Vega OS (etwa der 4K Select) können keine Android-Apps installieren. Getestet ist die Bedienung im Android-TV-Emulator, nicht auf einem echten Stick.
+
+1. Auf dem Stick die App „Downloader“ installieren und ihr in den Entwickleroptionen die Installation unbekannter Apps erlauben.
+2. Im Downloader die Adresse der APK eingeben (Link oben) und installieren.
+
+| Taste im Vollbild | Live-TV | Filme und Serien |
+| --- | --- | --- |
+| OK | Bedienelemente einblenden | Bedienelemente einblenden |
+| Hoch / Runter | nächster / vorheriger Sender | Bedienelemente einblenden |
+| Links / Rechts | Bedienelemente einblenden | 10 s zurück / 30 s vor |
+| Play/Pause | Pause, falls der Sender es unterstützt, sonst Stopp | Pause |
+| Menü | Tonspur und Untertitel | Tonspur und Untertitel |
+| Zurück | Bedienelemente ausblenden, dann Vollbild verlassen | ebenso |
+
+In der Senderliste wählt OK einen Sender, ein zweites OK öffnet das Vollbild.
 
 ## Bauen
 

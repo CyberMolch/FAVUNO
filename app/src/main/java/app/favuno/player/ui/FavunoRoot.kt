@@ -15,8 +15,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,10 +33,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -45,6 +52,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +64,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -97,29 +115,38 @@ import app.favuno.player.ui.screens.SetupScreen
 import app.favuno.player.ui.screens.SourcesScreen
 import app.favuno.player.ui.screens.WatchlistScreen
 import app.favuno.player.ui.theme.FavunoTheme
+import app.favuno.player.ui.theme.FocusInfo
+import app.favuno.player.ui.theme.LocalFocusInfo
+import app.favuno.player.ui.theme.LocalTv
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Sky
+import app.favuno.player.ui.theme.TvInsets
 import app.favuno.player.ui.theme.Type
 import app.favuno.player.ui.theme.glow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 
-val topInsets @Composable get() = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+val topInsets @Composable get() = if (LocalTv.current) TvInsets else WindowInsets.systemBars.union(WindowInsets.displayCutout)
+val safeInsets @Composable get() = if (LocalTv.current) TvInsets.union(WindowInsets.ime) else WindowInsets.safeDrawing
 
 @Composable
 fun FavunoRoot(app: AppViewModel, coldStart: Boolean) = FavunoTheme {
     val phase by app.phase.collectAsStateWithLifecycle()
-    when (phase) {
-        Phase.LOADING -> Unit
-        Phase.SETUP -> SetupScreen(app, "")
-        Phase.MAIN -> Main(app)
+    // Bei Reduzierung der Animationen entfaellt die Ueberleitung.
+    var intro by rememberSaveable { mutableStateOf(coldStart && ValueAnimator.areAnimatorsEnabled()) }
+    // Solange das Startlogo steht, loest OK nichts auf der noch verdeckten Seite aus.
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { intro && (it.key == Key.DirectionCenter || it.key == Key.Enter) }) {
+        when (phase) {
+            Phase.LOADING -> Unit
+            Phase.SETUP -> SetupScreen(app, "")
+            Phase.MAIN -> Main(app)
+        }
     }
     val pin by app.pinRequest.collectAsStateWithLifecycle()
     pin?.let { then -> PinDialog(app, onDismiss = { app.pinRequest.value = null }) { app.pinRequest.value = null; then() } }
     Message(app)
-    // Bei Reduzierung der Animationen entfaellt die Ueberleitung.
-    var intro by rememberSaveable { mutableStateOf(coldStart && ValueAnimator.areAnimatorsEnabled()) }
     if (intro) Intro(ready = phase != Phase.LOADING) { intro = false }
 }
 
@@ -144,33 +171,60 @@ private fun Main(app: AppViewModel) {
         if (fullscreen) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
     }
 
+    val watching by remember { app.playback.state.map { it.active }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+    DisposableEffect(watching) { view.keepScreenOn = watching; onDispose { view.keepScreenOn = false } }
+
+    // Am Fernseher darf der Fokus nie verschwinden, sonst reagiert die Fernbedienung scheinbar nicht.
+    val tv = LocalTv.current
+    val content = remember { FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    var barFocus by remember { mutableStateOf(false) }
+    val info = remember { FocusInfo() }
+    if (tv) LaunchedEffect(tab, route) { info.keyPressed = false; info.restored = false; delay(600)
+        // Verschwindet das fokussierte Element, weicht Android von selbst auf die Leiste aus. Dann zurueck in den Inhalt,
+        // notfalls mehrmals, bis dort etwas geladen ist.
+        repeat(10) {
+            if (fullscreen || info.byBar || info.keyPressed || (hasFocus && !barFocus)) return@LaunchedEffect
+            if (runCatching { content.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return@LaunchedEffect
+            delay(300)
+        }
+    }
+
     val holder = rememberSaveableStateHolder()
-    Column(Modifier.fillMaxSize()) {
-        AnimatedContent(stack.size to route, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { (fadeIn(tween(240), .52f) + slideInVertically(tween(240)) { 12 }) togetherWith fadeOut(tween(90)) }, label = "route", contentKey = { it.first to it.second?.encode() }) { (depth, target) ->
+    CompositionLocalProvider(LocalFocusInfo provides info) { Column(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) { info.keyPressed = true; info.byBar = false }; false }) {
+        AnimatedContent(stack.size to route, Modifier.weight(1f).fillMaxWidth().then(if (tv) Modifier.onFocusChanged { hasFocus = it.hasFocus }.focusRequester(content).focusGroup() else Modifier), transitionSpec = { (fadeIn(tween(240), .52f) + slideInVertically(tween(240)) { 12 }) togetherWith fadeOut(tween(90)) }, label = "route", contentKey = { it.first to it.second?.encode() }) { (depth, target) ->
             holder.SaveableStateProvider("$depth:${target?.encode()}") {
                 val insets = if (target?.screen?.full == true) Modifier else Modifier.windowInsetsPadding(topInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 Box(Modifier.fillMaxSize().then(insets)) { if (target == null) Tabs(app, tab) else Sub(app, target) }
             }
         }
-        if (route?.screen?.full != true) NavBar(if (route == null) tab else -1) { app.openTab(Tab.entries[it]) }
-    }
+        if (route?.screen?.full != true) Box(Modifier.onFocusChanged { barFocus = it.hasFocus }) { NavBar(if (route == null) tab else -1) { info.byBar = true; app.openTab(Tab.entries[it]) } }
+    } }
 }
 
 @Composable
 private fun Tabs(app: AppViewModel, tab: Int) {
+    if (LocalTv.current) {
+        // Mit der Fernbedienung gibt es nichts zu wischen. Nur die aktive Ansicht besteht, damit der Fokus nicht auf einer
+        // unsichtbaren Seite haengen bleibt.
+        val holder = rememberSaveableStateHolder()
+        holder.SaveableStateProvider(tab) { Page(app, Tab.entries[tab], visible = true) }
+        return
+    }
     val pager = rememberPagerState(tab) { Tab.entries.size }
     LaunchedEffect(tab) { if (pager.targetPage != tab) { if (kotlin.math.abs(pager.currentPage - tab) > 1) pager.scrollToPage(tab) else pager.animateScrollToPage(tab, animationSpec = tween(240)) } }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.distinctUntilChanged().drop(1).collect { if (it != app.tab.value) app.setTab(it) } }
-    HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page ->
-        when (Tab.entries[page]) {
-            Tab.HOME -> HomeScreen(app)
-            Tab.LIVE -> LiveScreen(app, visible = pager.settledPage == page)
-            Tab.EPG -> EpgScreen(app)
-            Tab.FILMS -> CatalogScreen(app, series = false)
-            Tab.SERIES -> CatalogScreen(app, series = true)
-            Tab.PREFS -> PrefsScreen(app)
-        }
-    }
+    HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page -> Page(app, Tab.entries[page], visible = pager.settledPage == page) }
+}
+
+@Composable
+private fun Page(app: AppViewModel, tab: Tab, visible: Boolean) = when (tab) {
+    Tab.HOME -> HomeScreen(app)
+    Tab.LIVE -> LiveScreen(app, visible)
+    Tab.EPG -> EpgScreen(app)
+    Tab.FILMS -> CatalogScreen(app, series = false)
+    Tab.SERIES -> CatalogScreen(app, series = true)
+    Tab.PREFS -> PrefsScreen(app)
 }
 
 @Composable
@@ -214,11 +268,13 @@ private fun NavBar(selected: Int, onSelect: (Int) -> Unit) {
     val window = LocalWindow.current
     Column(Modifier.fillMaxWidth().background(Sky.navigation)) {
         Box(Modifier.fillMaxWidth().heightIn(max = 1.dp).background(Sky.edge))
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = if (window.wide) 18.dp else 4.dp).selectableGroup()) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding((if (LocalTv.current) TvInsets else WindowInsets.navigationBars.union(WindowInsets.displayCutout)).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = if (window.wide) 18.dp else 4.dp).selectableGroup()) {
             menu.forEachIndexed { i, (icon, label) ->
                 val on = i == selected
                 val color = if (on) Sky.accent else androidx.compose.ui.graphics.Color(0xFFA6B3C4)
-                Box(Modifier.weight(if (!window.wide && i == 5) 1.26f else 1f).heightIn(min = if (window.wide) 52.dp else 68.dp).selectable(on, role = Role.Tab) { onSelect(i) }.testTag("nav$i"), Alignment.Center) {
+                val source = remember { MutableInteractionSource() }
+                val focused by source.collectIsFocusedAsState()
+                Box(Modifier.weight(if (!window.wide && i == 5) 1.26f else 1f).heightIn(min = if (window.wide) 52.dp else 68.dp).then(if (focused) Modifier.border(3.dp, androidx.compose.ui.graphics.Color.White, RoundedCornerShape(12.dp)) else Modifier).selectable(on, source, LocalIndication.current, role = Role.Tab) { onSelect(i) }.testTag("nav$i"), Alignment.Center) {
                     if (on) Box(Modifier.align(Alignment.TopCenter).size(42.dp, 3.dp).background(Sky.accent, RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp)))
                     if (window.wide) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, 19.dp, color); Text(stringResource(label), color = color, style = if (on) Type.labelBold else Type.label, maxLines = 1) }
                     else Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Glyph(icon, 22.dp, color); BasicText(stringResource(label), Modifier.padding(horizontal = 2.dp), (if (on) Type.labelBold else Type.label).copy(color = color, letterSpacing = (-.3).sp, lineHeight = 13.sp), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(6.sp, 10.4.sp, .2.sp)) }

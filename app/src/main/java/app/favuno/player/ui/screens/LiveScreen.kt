@@ -90,8 +90,10 @@ import app.favuno.player.ui.components.Secondary
 import app.favuno.player.ui.components.Sub
 import app.favuno.player.ui.components.TextBadge
 import app.favuno.player.ui.components.TrackBar
+import app.favuno.player.ui.components.initialFocus
 import app.favuno.player.ui.components.tap
 import app.favuno.player.ui.components.tile
+import app.favuno.player.ui.theme.LocalTv
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Sky
 import app.favuno.player.ui.theme.Type
@@ -191,11 +193,11 @@ private fun Modifier.aspect() = fillMaxWidth().layout { measurable, c ->
 private fun Stage(app: AppViewModel, channel: ChannelEntity, program: ProgramEntity?, now: Long, player: PlayerState, modifier: Modifier) = Framed(modifier.background(Color(0xFF060C16), RoundedCornerShape(12.dp))) {
     val mine = player.item?.key == channel.key
     if (!mine || player.status != PlayStatus.PLAYING) Art(program?.image, Modifier.fillMaxSize(), R.drawable.ic_tv_minimal_play)
-    if (mine) VideoSurface(app.playback, texture = true, zoom = false, Modifier.fillMaxSize())
+    if (mine) VideoSurface(app.playback, texture = !LocalTv.current, zoom = false, Modifier.fillMaxSize())
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x77000000), .33f to Color.Transparent, .45f to Color.Transparent, 1f to Color(0xED020611))))
     Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 6.dp, top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         LiveBadge(); if (mine) quality(player.videoHeight)?.let { TextBadge(it) }
-        Box(Modifier.weight(1f)); IconBtn(R.drawable.ic_maximize, R.string.fullscreen) { app.openPlayer(Playable.Live(channel)) }
+        Box(Modifier.weight(1f)); IconBtn(R.drawable.ic_maximize, R.string.fullscreen, modifier = Modifier.initialFocus(polite = true)) { app.openPlayer(Playable.Live(channel)) }
     }
     if (mine && player.status == PlayStatus.ERROR) ErrorOverlay(app, player.error, Modifier.align(Alignment.Center))
     else if (mine && player.busy) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) { CircularProgressIndicator(Modifier.size(34.dp), Color.White, 3.dp); if (player.retry > 0) Sub(stringResource(R.string.reconnecting, player.retry), color = Color.White) }
@@ -277,10 +279,12 @@ private fun ModeSwitch(mode: Int, onChange: (Int) -> Unit, roomy: Boolean = Loca
 private fun ChannelList(app: AppViewModel, s: LiveState, now: Long, category: String?, onCategory: (String?) -> Unit, list: LazyListState, modifier: Modifier) {
     val favorites by app.favorites.collectAsStateWithLifecycle()
     val active = category?.takeIf { it in s.categories }
+    // Fernbedienung: OK waehlt den Sender, ein zweites OK oeffnet das Vollbild.
+    val tv = LocalTv.current
     val shown = remember(s.channels, active) { if (active == null) s.channels else s.channels.filter { it.category == active } }
     if (s.categories.size > 1) ChipRow(Modifier.padding(top = 4.dp)) { Chip(stringResource(R.string.all), active == null) { onCategory(null) }; s.categories.forEach { c -> Chip(c, c == active) { onCategory(c) } } }
     LazyColumn(modifier.fillMaxWidth().padding(top = 8.dp), list, contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(if (LocalWindow.current.wide) 6.dp else 8.dp)) {
-        items(shown, key = { it.key }) { c -> ChannelRow(c, c.epgKey?.let { s.now[it] }, now, c.key == s.current?.key, c.key in favorites, { app.toggleFavorite(c.key) }) { app.selectChannel(c.key) } }
+        items(shown, key = { it.key }) { c -> ChannelRow(c, c.epgKey?.let { s.now[it] }, now, c.key == s.current?.key, c.key in favorites, { app.toggleFavorite(c.key) }) { if (tv && c.key == s.current?.key) app.openPlayer(Playable.Live(c)) else app.selectChannel(c.key) } }
     }
 }
 

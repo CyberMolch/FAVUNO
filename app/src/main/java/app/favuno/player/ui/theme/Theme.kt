@@ -1,9 +1,14 @@
 package app.favuno.player.ui.theme
 
+import android.app.UiModeManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -13,6 +18,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -20,10 +26,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,6 +81,25 @@ data class Window(val width: Dp, val height: Dp) {
 
 val LocalWindow = staticCompositionLocalOf { Window(412.dp, 892.dp) }
 
+/** Fernseher mit Fernbedienung statt Touch (Fire TV, Android TV). */
+val LocalTv = staticCompositionLocalOf { false }
+
+/** Was seit dem letzten Seitenwechsel mit dem Fokus passiert ist. Entscheidet, ob eine Seite ihren Startpunkt setzen darf. */
+class FocusInfo {
+    /** Seitenwechsel ueber die Leiste: Fokus bleibt auf der Leiste. */
+    var byBar = false
+    var keyPressed = false
+    var restored = false
+    val free get() = !byBar && !keyPressed && !restored
+}
+val LocalFocusInfo = staticCompositionLocalOf { FocusInfo() }
+/** Rand, den manche Fernseher abschneiden. */
+val TvInsets = WindowInsets(20.dp, 12.dp, 20.dp, 10.dp)
+
+fun isTv(context: Context) = context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+    context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION ||
+    context.packageManager.hasSystemFeature("amazon.hardware.fire_tv") || context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
 @Composable
 fun FavunoTheme(content: @Composable BoxScope.() -> Unit) {
     val colors = darkColorScheme(
@@ -80,9 +108,13 @@ fun FavunoTheme(content: @Composable BoxScope.() -> Unit) {
         surfaceContainerHigh = Sky.surface, surfaceContainerHighest = Color(0xFF223044), error = Sky.live, outline = Color(0xFF57677B),
     )
     MaterialTheme(colorScheme = colors, typography = Typography(bodyLarge = Type.body, bodyMedium = Type.body, titleLarge = Type.h1, titleMedium = Type.h2, labelLarge = Type.bodyBold, headlineSmall = Type.h1)) {
-        CompositionLocalProvider(LocalContentColor provides Sky.text, LocalTextStyle provides Type.body) {
+        val context = LocalContext.current
+        val tv = remember { isTv(context) }
+        // Auf Sofaabstand alles etwas groesser. 960 dp Fernsehbreite entsprechen damit fast dem Querformat-Entwurf.
+        val density = LocalDensity.current.let { if (tv) Density(it.density * 1.12f, it.fontScale) else it }
+        CompositionLocalProvider(LocalContentColor provides Sky.text, LocalTextStyle provides Type.body, LocalTv provides tv, LocalDensity provides density) {
             BoxWithConstraints(Modifier.fillMaxSize().background(Sky.background).glow(), content = {
-                CompositionLocalProvider(LocalWindow provides Window(maxWidth, maxHeight)) { Box(Modifier.fillMaxSize(), content = content) }
+                CompositionLocalProvider(LocalWindow provides if (tv) Window(maxWidth - 40.dp, maxHeight - 22.dp) else Window(maxWidth, maxHeight)) { Box(Modifier.fillMaxSize(), content = content) }
             })
         }
     }

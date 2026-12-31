@@ -111,6 +111,7 @@
     <string name="file_current">Bisherige Datei</string>
     <string name="file_other">Andere Datei wählen</string>
     <string name="file_pick">Datei auswählen</string>
+    <string name="file_no_picker">Auf diesem Gerät gibt es keine Dateiauswahl. Nutze stattdessen einen M3U-Link.</string>
     <string name="file_types">.m3u oder .m3u8</string>
     <string name="fill_screen">Bild füllend anzeigen</string>
     <string name="films_and_series">Filme und Serien</string>

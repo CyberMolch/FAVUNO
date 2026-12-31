@@ -1,7 +1,10 @@
 package app.favuno.player.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +29,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -80,9 +85,13 @@ import app.favuno.player.ui.components.Sub
 import app.favuno.player.ui.components.TopBar
 import app.favuno.player.ui.components.keepHorizontalScroll
 import app.favuno.player.ui.components.tap
+import app.favuno.player.ui.theme.LocalTv
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Sky
 import app.favuno.player.ui.theme.Type
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,9 +100,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import kotlin.math.roundToInt
 
 data class EpgState(val loaded: Boolean = false, val channels: List<ChannelEntity> = emptyList(), val lastStart: Long? = null)
 
@@ -111,6 +117,7 @@ class EpgViewModel(private val app: AppViewModel) : ViewModel() {
     fun programs(channel: ChannelEntity, from: Long, to: Long): Flow<List<ProgramEntity>> = if (channel.epgKey == null) flowOf(emptyList()) else db.programs().observe(channel.sourceId, channel.epgKey, from, to)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EpgScreen(app: AppViewModel) {
     val model = viewModel { EpgViewModel(app) }
@@ -159,7 +166,7 @@ fun EpgScreen(app: AppViewModel) {
             val window by remember(scroll, px) { derivedStateOf { val m = (scroll.value / px / 60).toInt() * 60; (m - 60)..(m + visible.toInt() + 120) } }
             val rowHeight = if (w.wide) 48.dp else 66.dp
 
-            Column(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalBringIntoViewSpec provides if (LocalTv.current) KeepTime else LocalBringIntoViewSpec.current) { Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().height(26.dp), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
                     Sub(stringResource(R.string.channel), Modifier.width(logo), align = TextAlign.Center)
                     Box(Modifier.weight(1f).clipToBounds().keepHorizontalScroll().horizontalScroll(scroll)) {
@@ -189,16 +196,17 @@ fun EpgScreen(app: AppViewModel) {
                                         val from = ((maxOf(p.start, start) - start) / 60_000f); val to = ((minOf(p.stop, end) - start) / 60_000f)
                                         if (to < window.first || from > window.last) return@forEach
                                         val running = now in p.start until p.stop
-                                        ProgramCell(p, scroll, (from * px).roundToInt(), (perMinute * (to - from) - gap).coerceAtLeast(3.dp), running && c.key == selected, Triple(c.sourceId, c.key, p.start) in reminders, Modifier.offset(perMinute * from)) {
+                                        // Feste Zuordnung, sonst springt der Fokus beim Scrollen auf eine andere Sendung.
+                                        key(p.id) { ProgramCell(p, scroll, (from * px).roundToInt(), (perMinute * (to - from) - gap).coerceAtLeast(3.dp), running && c.key == selected, Triple(c.sourceId, c.key, p.start) in reminders, Modifier.offset(perMinute * from)) {
                                             if (running) app.openChannel(c.key) else app.go(Screen.EVENT, "${c.key}|${p.start}")
-                                        }
+                                        } }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -218,6 +226,15 @@ private fun ProgramCell(p: ProgramEntity, scroll: ScrollState, startPx: Int, wid
                 if (reminder) Glyph(R.drawable.ic_bell_fill, 11.dp)
             }
         }
+    }
+}
+
+/** Beim Wechsel der Zeile bleibt die Uhrzeit stehen, wenn die Sendung schon gut sichtbar ist. */
+@OptIn(ExperimentalFoundationApi::class)
+private object KeepTime : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val visible = minOf(offset + size, containerSize) - maxOf(offset, 0f)
+        return if (visible >= containerSize * .25f) 0f else super.calculateScrollDistance(offset, size, containerSize)
     }
 }
 

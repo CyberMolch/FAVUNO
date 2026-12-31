@@ -173,14 +173,14 @@ class SourceRepositoryTest {
             tls.useHttps(HandshakeCertificates.Builder().heldCertificate(held).build().sslSocketFactory()); tls.start()
             tls.enqueue(MockResponse(body = "#EXTM3U"))
             fun input(u: String) = SourceInput("T", SourceType.M3U_URL, SourceSecret(listUrl = u), true, false)
-            assertEquals(ErrorKind.TLS, failure { repo.importContent(repo.createDraft(input(tls.url("/a.m3u").toString()))) })
+            assertEquals(ErrorKind.TLS, failure { repo.importContent(repo.createDraft(input(tls.url("/a.m3u").newBuilder().host("localhost").build().toString()))) })
             // Vertrauenswuerdiger Server leitet auf http weiter
             val trust = HandshakeCertificates.Builder().addTrustedCertificate(held.certificate).build()
             val trusting = SourceRepository(db, Http(OkHttpClient.Builder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager).build()), app.container.box, app.contentResolver, { NOW })
             tls.enqueue(MockResponse.Builder().code(302).addHeader("Location", url("/liste/test.m3u")).build())
             tls.dispatcher.peek()
             val before = server.requestCount
-            val kinds = (1..2).map { runCatching { trusting.importContent(trusting.createDraft(input(tls.url("/a.m3u").toString()))) }.exceptionOrNull() }.map { (it as? SourceException)?.kind }
+            val kinds = (1..2).map { runCatching { trusting.importContent(trusting.createDraft(input(tls.url("/a.m3u").newBuilder().host("localhost").build().toString()))) }.exceptionOrNull() }.map { (it as? SourceException)?.kind }
             assertTrue(kinds.toString(), ErrorKind.INSECURE in kinds)
             assertEquals(before, server.requestCount)
         }

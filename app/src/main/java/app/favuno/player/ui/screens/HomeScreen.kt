@@ -74,6 +74,7 @@ import app.favuno.player.ui.components.LiveBadge
 import app.favuno.player.ui.components.Shade
 import app.favuno.player.ui.components.Sub
 import app.favuno.player.ui.components.TrackBar
+import app.favuno.player.ui.components.initialFocus
 import app.favuno.player.ui.components.tap
 import app.favuno.player.ui.components.tile
 import app.favuno.player.ui.theme.LocalWindow
@@ -193,7 +194,7 @@ fun HomeScreen(app: AppViewModel) {
 private fun LiveCard(app: AppViewModel, s: HomeState, now: Long, modifier: Modifier) {
     val channel = s.hero
     val program = channel?.epgKey?.let { s.now[it] }
-    Framed(modifier.tap(HeroRadius) { app.openTab(Tab.LIVE) }, HeroRadius) {
+    Framed(modifier.initialFocus(polite = true).tap(HeroRadius) { app.openTab(Tab.LIVE) }, HeroRadius) {
         Art(program?.image, Modifier.fillMaxSize(), R.drawable.ic_tv_minimal_play)
         Box(Modifier.fillMaxSize().background(Shade))
         LiveBadge(Modifier.padding(15.dp))

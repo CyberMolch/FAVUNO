@@ -23,8 +23,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,14 +43,19 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -58,18 +63,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
@@ -82,24 +95,49 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.favuno.player.R
 import app.favuno.player.data.db.ChannelEntity
+import app.favuno.player.ui.theme.LocalFocusInfo
+import app.favuno.player.ui.theme.LocalTv
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Montserrat
 import app.favuno.player.ui.theme.Sky
 import app.favuno.player.ui.theme.Type
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 
 val Radius = RoundedCornerShape(12.dp)
 val HeroRadius = RoundedCornerShape(14.dp)
 
-/** Druckfeedback (150 ms) und sichtbarer Fokusrahmen fuer Tastatur und Fernbedienung. */
+/**
+ * Druckfeedback (150 ms) und sichtbarer Fokusrahmen. Am Fernseher ist der Rahmen kraeftiger, und nach „Zurueck"
+ * liegt der Fokus wieder auf dem Element, ueber das man die Seite verlassen hat.
+ */
 fun Modifier.tap(shape: Shape = Radius, enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit) = composed {
+    val tv = LocalTv.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val focused by source.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.976f else 1f, tween(150), label = "press")
+    val info = LocalFocusInfo.current
+    val scale by animateFloatAsState(if (pressed) 0.976f else if (tv && focused) 1.02f else 1f, tween(150), label = "press")
+    var left by rememberSaveable { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    if (tv) {
+        LaunchedEffect(Unit) { if (left) { delay(220); info.restored = runCatching { requester.requestFocus() }.isSuccess; left = false } }
+        // Bleibt die Seite stehen, war es kein Seitenwechsel.
+        LaunchedEffect(focused, left) { if (!focused && left) { delay(900); left = false } }
+    }
     graphicsLayer { scaleX = scale; scaleY = scale }
-        .then(if (focused) Modifier.border(2.dp, Sky.accent, shape) else Modifier)
-        .clickable(source, null, enabled, label, role, onClick)
+        .then(if (focused) Modifier.border(if (tv) 3.dp else 2.dp, if (tv) Color.White else Sky.accent, shape) else Modifier)
+        .then(if (tv) Modifier.focusRequester(requester) else Modifier)
+        .clickable(source, null, enabled, label, role) { left = tv; onClick() }
+}
+
+/** Startpunkt der Fernbedienung auf einer Seite. [polite]: nur, wenn seit dem Seitenwechsel niemand den Fokus gesetzt oder bewegt hat. */
+fun Modifier.initialFocus(polite: Boolean = false) = composed {
+    if (!LocalTv.current) return@composed this
+    val requester = remember { FocusRequester() }
+    val info = LocalFocusInfo.current
+    LaunchedEffect(Unit) { delay(if (polite) 350 else 150); if (!polite || info.free) runCatching { requester.requestFocus() } }
+    focusRequester(requester)
 }
 
 fun Modifier.tile(active: Boolean = false, shape: Shape = Radius) =
@@ -266,10 +304,20 @@ fun Field(
     if (showLabel) Text(label, Modifier.padding(top = if (wide) 10.dp else 15.dp, bottom = if (wide) 5.dp else 8.dp), Color(0xFFC2D0DF), style = Type.small.copy(fontWeight = Type.bodyBold.fontWeight))
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(9.dp)
+    val tv = LocalTv.current
+    val focus = LocalFocusManager.current
+    val keyboardControl = LocalSoftwareKeyboardController.current
+    /** Fernbedienung: Hoch und Runter verlassen das Feld, OK oeffnet die Tastatur. */
+    fun key(e: KeyEvent): Boolean {
+        val direction = when (e.key) { Key.DirectionUp -> FocusDirection.Up; Key.DirectionDown -> FocusDirection.Down; Key.DirectionLeft -> FocusDirection.Left.takeIf { value.isEmpty() }; Key.DirectionRight -> FocusDirection.Right.takeIf { value.isEmpty() }; else -> null }
+        if (direction == null && e.key != Key.DirectionCenter) return false
+        if (e.type == KeyEventType.KeyDown) { if (direction != null) focus.moveFocus(direction) else keyboardControl?.show() }
+        return true
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(Color(0xFF172230)).border(1.dp, if (focused) Sky.accent else Sky.edge, shape).padding(start = 12.dp, end = if (trailing == null) 12.dp else 0.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(icon, 16.dp, Color(0xFFA6BAD1))
         BasicTextField(
-            value, onChange, Modifier.weight(1f).heightIn(min = 48.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label }, enabled, textStyle = Type.label.copy(color = Sky.text), singleLine = true,
+            value, onChange, Modifier.weight(1f).then(if (tv) Modifier.onPreviewKeyEvent(::key) else Modifier).heightIn(min = 48.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label }, enabled, textStyle = Type.label.copy(color = Sky.text), singleLine = true,
             keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = transform, cursorBrush = SolidColor(Sky.accent),
             decorationBox = { inner -> Box(Modifier.heightIn(min = 48.dp), Alignment.CenterStart) { if (value.isEmpty()) Sub(placeholder, style = Type.label, color = Color(0xFF6F7F93)); inner() } },
         )

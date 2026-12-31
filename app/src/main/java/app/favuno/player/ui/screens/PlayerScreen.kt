@@ -1,11 +1,14 @@
 package app.favuno.player.ui.screens
 
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +29,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,15 +36,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -69,14 +73,15 @@ import app.favuno.player.ui.components.Mark
 import app.favuno.player.ui.components.Sub
 import app.favuno.player.ui.components.TextBadge
 import app.favuno.player.ui.components.TrackBar
+import app.favuno.player.ui.components.initialFocus
 import app.favuno.player.ui.components.tap
 import app.favuno.player.ui.components.tile
+import app.favuno.player.ui.theme.LocalTv
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Sky
 import app.favuno.player.ui.theme.Type
 import app.favuno.player.ui.topInsets
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun PlayerScreen(app: AppViewModel, key: String) {
@@ -85,7 +90,6 @@ fun PlayerScreen(app: AppViewModel, key: String) {
     val live = viewModel { LiveViewModel(app) }
     val liveState by live.state.collectAsStateWithLifecycle()
     val now by app.clock.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     val item = s.item
     var controls by rememberSaveable { mutableStateOf(true) }
     var touches by remember { mutableIntStateOf(0) }
@@ -97,23 +101,63 @@ fun PlayerScreen(app: AppViewModel, key: String) {
     LaunchedEffect(Unit) { if (app.playback.state.value.item == null) app.playKey(key) }
     LaunchedEffect(controls, touches, s.status, tracks) { if (controls && s.status == PlayStatus.PLAYING && !tracks && !touchExploration) { delay(4000); controls = false } }
 
-    val view = LocalView.current
-    DisposableEffect(s.active) { view.keepScreenOn = s.active; onDispose { view.keepScreenOn = false } }
 
     val channel = (item as? Playable.Live)?.channel
     val program = channel?.epgKey?.let { liveState.now[it] }
     val title = when (item) { is Playable.Live -> program?.title ?: channel!!.name; is Playable.Movie -> item.media.title; is Playable.Episode -> item.series.title; null -> "" }
     val image = when (item) { is Playable.Live -> program?.image; is Playable.Movie -> item.media.poster; is Playable.Episode -> item.episode.image ?: item.series.poster; null -> null }
+    val channels = liveState.channels
+    fun zap(step: Int) {
+        if (channel == null || channels.size < 2) return
+        touches++
+        val target = channels[(channels.indexOfFirst { it.key == channel.key } + step).mod(channels.size)]
+        app.selectChannel(target.key); app.playback.play(Playable.Live(target))
+    }
+
+    // ---- Fernbedienung ----
+    val tv = LocalTv.current
+    val root = remember { FocusRequester() }
+    val main = remember { FocusRequester() }
+    /** Kurze Einblendung beim Spulen und Umschalten, ohne den Fokus auf die Schaltflaechen zu ziehen. */
+    var peek by remember { mutableStateOf(false) }
+    var swallow by remember { mutableIntStateOf(0) }
+    val stuck = s.status == PlayStatus.ERROR || s.status == PlayStatus.ENDED
+    LaunchedEffect(peek, touches) { if (peek) { delay(2500); peek = false } }
+    if (tv) LaunchedEffect(controls, stuck, tracks) { if (!tracks) { delay(80); if (controls || stuck) runCatching { main.requestFocus() } else runCatching { root.requestFocus() } } }
+    BackHandler(tv && controls && !stuck && s.status != PlayStatus.IDLE) { controls = false }
+    BackHandler(tracks) { tracks = false }
+    fun key(e: KeyEvent): Boolean {
+        val code = e.keyCode
+        if (e.action == KeyEvent.ACTION_UP) return (code == swallow).also { if (it) swallow = 0 }
+        if (e.action != KeyEvent.ACTION_DOWN) return false
+        touches++
+        val open = controls || stuck || tracks
+        val used = when (code) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (e.repeatCount == 0) app.playback.toggle(); peek = true; true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { app.playback.seekBy(30_000); peek = true; true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { app.playback.seekBy(-10_000); peek = true; true }
+            KeyEvent.KEYCODE_CHANNEL_UP -> { zap(1); peek = true; true }
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1); peek = true; true }
+            KeyEvent.KEYCODE_MENU -> { if (s.audio.size > 1 || s.text.isNotEmpty()) tracks = !tracks else controls = true; true }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (open) false else { controls = true; true }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (open) false else { if (channel != null) { if (e.repeatCount == 0) zap(if (code == KeyEvent.KEYCODE_DPAD_UP) 1 else -1); peek = true } else controls = true; true }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (open) false else { if (channel == null) { app.playback.seekBy(if (code == KeyEvent.KEYCODE_DPAD_LEFT) -10_000 else 30_000); peek = true } else controls = true; true }
+            else -> false
+        }
+        if (used) swallow = code
+        return used
+    }
+
     val wide = LocalWindow.current.wide
     val toggleLabel = stringResource(R.string.controls_toggle)
 
-    Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Color.Black) else Modifier).clickable(null, null, onClickLabel = toggleLabel) { controls = !controls }.testTag("player")) {
+    Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Color.Black) else Modifier).onPreviewKeyEvent { key(it.nativeKeyEvent) }.focusRequester(root).clickable(null, null, onClickLabel = toggleLabel) { controls = !controls }.testTag("player")) {
         val stage = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth().align(Alignment.Center)
         Box(stage.then(if (wide) Modifier else Modifier.aspectRatio(16f / 9f))) {
             if (s.status != PlayStatus.PLAYING && s.videoHeight == 0) Art(image, Modifier.fillMaxSize(), R.drawable.ic_tv_minimal_play)
             VideoSurface(app.playback, texture = false, zoom = settings?.zoom == true, Modifier.fillMaxSize(), settings?.subtitleScale ?: 1f)
         }
-        AnimatedVisibility(controls || s.status == PlayStatus.ERROR || s.status == PlayStatus.ENDED, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(controls || peek || stuck, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Brush.verticalGradient(0f to Color(0xCC030913), .4f to Color.Transparent, .55f to Color(0x08030913), 1f to Color(0xED030913))) else Modifier).windowInsetsPadding(topInsets).padding(horizontal = if (wide) 16.dp else 14.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     IconBtn(R.drawable.ic_arrow_left, R.string.back, 22.dp, onClick = app::back)
@@ -124,16 +168,13 @@ fun PlayerScreen(app: AppViewModel, key: String) {
                     IconBtn(R.drawable.ic_proportions, if (settings?.zoom == true) R.string.fit_screen else R.string.fill_screen) { touches++; app.save { it.copy(zoom = !it.zoom) } }
                 }
                 Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(if (wide) 34.dp else 20.dp), Alignment.CenterVertically) {
-                    if (s.status == PlayStatus.ERROR) ErrorOverlay(app, s.error)
+                    if (s.status == PlayStatus.ERROR) Box(Modifier.focusRequester(main).focusGroup()) { ErrorOverlay(app, s.error) }
                     else {
-                        val list = liveState.channels
-                        val index = if (channel == null) -1 else list.indexOfFirst { it.key == channel.key }
-                        fun zap(step: Int) { touches++; list.getOrNull((index + step).mod(list.size))?.let { app.selectChannel(it.key); app.playback.play(Playable.Live(it)) } }
-                        if (channel != null && list.size > 1) IconBtn(R.drawable.ic_skip_back, R.string.previous_channel, 26.dp) { zap(-1) }
+                        if (channel != null && channels.size > 1) IconBtn(R.drawable.ic_skip_back, R.string.previous_channel, 26.dp) { zap(-1) }
                         else if (s.canSeek) IconBtn(R.drawable.ic_rewind, R.string.rewind, 26.dp) { touches++; app.playback.seekBy(-10_000) }
                         val (icon, label) = when { s.active && s.canPause -> R.drawable.ic_pause_fill to R.string.pause; s.active -> R.drawable.ic_square_fill to R.string.stop; s.status == PlayStatus.ENDED -> R.drawable.ic_refresh_cw to R.string.play_again; else -> R.drawable.ic_play_fill to R.string.play }
-                        Box(Modifier.size(62.dp).tap(CircleShape) { touches++; app.playback.toggle() }.background(Color(0x99050B14), CircleShape), Alignment.Center) { if (s.busy) CircularProgressIndicator(Modifier.size(56.dp), Color.White, 3.dp); Glyph(icon, 26.dp, Color.White, stringResource(label)) }
-                        if (channel != null && list.size > 1) IconBtn(R.drawable.ic_skip_forward, R.string.next_channel, 26.dp) { zap(1) }
+                        Box(Modifier.size(62.dp).focusRequester(main).tap(CircleShape) { touches++; app.playback.toggle() }.background(Color(0x99050B14), CircleShape), Alignment.Center) { if (s.busy) CircularProgressIndicator(Modifier.size(56.dp), Color.White, 3.dp); Glyph(icon, 26.dp, Color.White, stringResource(label)) }
+                        if (channel != null && channels.size > 1) IconBtn(R.drawable.ic_skip_forward, R.string.next_channel, 26.dp) { zap(1) }
                         else if (s.canSeek) IconBtn(R.drawable.ic_fast_forward, R.string.forward, 26.dp) { touches++; app.playback.seekBy(30_000) }
                     }
                 }
@@ -163,13 +204,15 @@ fun PlayerScreen(app: AppViewModel, key: String) {
 private fun SeekBar(app: AppViewModel, onTouch: () -> Unit) {
     val p by app.playback.position.collectAsStateWithLifecycle()
     val s by app.playback.state.collectAsStateWithLifecycle()
+    // Am Fernseher spulen Links und Rechts, der Regler wuerde den Fokus nur festhalten.
+    val tv = LocalTv.current
     var drag by remember { mutableFloatStateOf(-1f) }
     val label = stringResource(R.string.position)
     val time = "${Formats.clock(if (drag >= 0) (drag * p.duration).toLong() else p.position)} / ${Formats.clock(p.duration)}"
     val slider = remember { SliderState(p.fraction) }
     LaunchedEffect(p.fraction) { if (drag < 0) slider.value = p.fraction }
     Slider(
-        slider, { drag = it; slider.value = it; onTouch() }, Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = label; stateDescription = time }, enabled = s.canSeek,
+        slider, { drag = it; slider.value = it; onTouch() }, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusProperties { canFocus = !tv }.semantics { contentDescription = label; stateDescription = time }, enabled = s.canSeek,
         onValueChangeFinished = { if (drag >= 0) app.playback.seekTo((drag * p.duration).toLong()); drag = -1f },
         thumb = { Box(Modifier.size(14.dp).background(Sky.accent, CircleShape)) },
         track = { TrackBar(it.value, Modifier.fillMaxWidth(), 4.dp) },
@@ -179,9 +222,9 @@ private fun SeekBar(app: AppViewModel, onTouch: () -> Unit) {
 
 @Composable
 private fun TrackSheet(audio: List<TrackOption>, text: List<TrackOption>, onSelect: (TrackOption?) -> Unit, onClose: () -> Unit) =
-    Box(Modifier.fillMaxSize().background(Color(0x99030913)).clickable(null, null, onClick = onClose), Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color(0x99030913)).focusProperties { onExit = { cancelFocusChange() } }.focusGroup().clickable(null, null, onClick = onClose), Alignment.Center) {
         Column(Modifier.padding(20.dp).widthIn(max = 460.dp).fillMaxWidth().clickable(null, null) { }.tile().verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Heading(stringResource(R.string.audio_title), Modifier.weight(1f), Type.h2); IconBtn(R.drawable.ic_x, R.string.close, onClick = onClose) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Heading(stringResource(R.string.audio_title), Modifier.weight(1f), Type.h2); IconBtn(R.drawable.ic_x, R.string.close, modifier = Modifier.initialFocus(), onClick = onClose) }
             if (audio.isNotEmpty()) { Sub(stringResource(R.string.audio_track)); audio.forEach { o -> Option(o.label.ifEmpty { stringResource(R.string.track_n, o.group + 1) }, o.selected) { onSelect(o) } } }
             if (text.isNotEmpty()) { Sub(stringResource(R.string.subtitles), Modifier.padding(top = 8.dp)); Option(stringResource(R.string.off), text.none { it.selected }) { onSelect(null) }; text.forEach { o -> Option(o.label.ifEmpty { stringResource(R.string.track_n, o.group + 1) }, o.selected) { onSelect(o) } } }
         }

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,16 +23,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -110,8 +109,10 @@ import app.favuno.player.ui.components.SquareIcon
 import app.favuno.player.ui.components.Sub
 import app.favuno.player.ui.components.Toggle
 import app.favuno.player.ui.components.ToggleRow
+import app.favuno.player.ui.components.initialFocus
 import app.favuno.player.ui.components.tap
 import app.favuno.player.ui.components.tile
+import app.favuno.player.ui.safeInsets
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Sky
 import app.favuno.player.ui.theme.Type
@@ -277,13 +278,13 @@ fun SetupScreen(app: AppViewModel, arg: String) {
         SetupStep.FORM -> Form(s, model, back)
         SetupStep.CHECK -> Wizard(3, stringResource(R.string.checking), stringResource(R.string.checking_text), back, footer = {
             if (s.stage == ImportStage.EPG) Secondary(stringResource(R.string.epg_later), R.drawable.ic_calendar_days, Modifier.fillMaxWidth(), onClick = model::epgLater)
-            Secondary(stringResource(R.string.cancel), R.drawable.ic_x, Modifier.fillMaxWidth()) { model.back() }
+            Secondary(stringResource(R.string.cancel), R.drawable.ic_x, Modifier.fillMaxWidth().initialFocus()) { model.back() }
         }) {
             val steps = listOf(ImportStage.CONNECT to R.string.stage_connect, ImportStage.CHANNELS to R.string.stage_channels, ImportStage.VIDEOS to R.string.stage_videos, ImportStage.EPG to R.string.stage_epg)
             Column(Modifier.padding(top = 8.dp).fillMaxWidth().tile()) { steps.forEach { (stage, text) -> CheckLine(stringResource(text), if (stage == ImportStage.EPG && s.programs > 0) pluralStringResource(R.plurals.programs, s.programs, s.programs) else null, stage < s.stage, stage == s.stage) } }
         }
         SetupStep.ERROR -> Wizard(2, stringResource(when (s.error) { ErrorKind.CREDENTIALS -> R.string.login_failed; ErrorKind.OFFLINE, ErrorKind.DNS, ErrorKind.TIMEOUT, ErrorKind.CONNECT, ErrorKind.TLS, ErrorKind.INSECURE, null -> R.string.no_connection; else -> R.string.not_connected }), stringResource(R.string.error_caption), back, footer = {
-            Cta(stringResource(R.string.retry), R.drawable.ic_refresh_cw, Modifier.fillMaxWidth(), onClick = model::check)
+            Cta(stringResource(R.string.retry), R.drawable.ic_refresh_cw, Modifier.fillMaxWidth().initialFocus(), onClick = model::check)
         }) {
             val e = s.error ?: ErrorKind.UNKNOWN
             Column(Modifier.padding(vertical = 16.dp).fillMaxWidth().tile()) {
@@ -294,7 +295,7 @@ fun SetupScreen(app: AppViewModel, arg: String) {
             if (e == ErrorKind.INSECURE) ToggleRow(stringResource(R.string.insecure_allow), s.insecure, Modifier.padding(top = 10.dp)) { v -> model.edit { it.copy(insecure = v) } }
         }
         SetupStep.RESULT -> Wizard(3, stringResource(R.string.connected), stringResource(R.string.connected_caption), back, footer = {
-            Cta(stringResource(R.string.pick_favorites), R.drawable.ic_arrow_right, Modifier.fillMaxWidth()) { model.edit { it.copy(step = SetupStep.FAVORITES) } }
+            Cta(stringResource(R.string.pick_favorites), R.drawable.ic_arrow_right, Modifier.fillMaxWidth().initialFocus()) { model.edit { it.copy(step = SetupStep.FAVORITES) } }
         }) { Result(s) }
         SetupStep.FAVORITES -> FavoritePicker(s, model, back)
     }
@@ -328,7 +329,7 @@ private fun Methods(app: AppViewModel, s: SetupState, model: SetupViewModel, lea
             Text(stringResource(R.string.welcome_text), Modifier.padding(top = 6.dp).widthIn(max = 420.dp), Color(0xFFBBC8D8), textAlign = TextAlign.Center)
             val cards: @Composable (Modifier) -> Unit = { m -> methods.forEach { (type, icon, texts) -> MethodCard(icon, texts.first, texts.second, s.type == type, m) { model.edit { it.copy(type = type) } } } }
             if (w.wide) Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), Arrangement.spacedBy(14.dp)) { cards(Modifier.weight(1f)) } else Column(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 22.dp), Arrangement.spacedBy(13.dp)) { cards(Modifier.fillMaxWidth()) }
-            if (w.wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { LinkText(stringResource(R.string.demo_watch), icon = R.drawable.ic_circle_play) { app.openDemo(demoName) }; Box(Modifier.weight(1f)); Cta(stringResource(R.string.setup_start), R.drawable.ic_arrow_right, onClick = next) }
+            if (w.wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { LinkText(stringResource(R.string.demo_watch), icon = R.drawable.ic_circle_play) { app.openDemo(demoName) }; Box(Modifier.weight(1f)); Cta(stringResource(R.string.setup_start), R.drawable.ic_arrow_right, Modifier.initialFocus(), onClick = next) }
             else { Cta(stringResource(R.string.setup_start), R.drawable.ic_arrow_right, Modifier.fillMaxWidth(), onClick = next); LinkText(stringResource(R.string.demo_watch), Modifier.fillMaxWidth().padding(top = 12.dp), R.drawable.ic_circle_play) { app.openDemo(demoName) } }
             Row(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_info, 15.dp, Sky.secondary); Sub(stringResource(R.string.own_access), maxLines = 2) }
         }
@@ -360,8 +361,8 @@ private fun Coast(caption: String, modifier: Modifier) = Box(modifier.clipToBoun
 }
 
 @Composable
-private fun WizardHead(step: Int, title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = if (LocalWindow.current.wide) 55.dp else 68.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-    IconBtn(R.drawable.ic_arrow_left, R.string.back, 20.dp, modifier = Modifier.offset(x = (-14).dp), onClick = back)
+private fun WizardHead(step: Int, title: String, back: () -> Unit, start: Boolean = false) = Row(Modifier.fillMaxWidth().heightIn(min = if (LocalWindow.current.wide) 55.dp else 68.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    IconBtn(R.drawable.ic_arrow_left, R.string.back, 20.dp, modifier = Modifier.offset(x = (-14).dp).then(if (start) Modifier.initialFocus() else Modifier), onClick = back)
     Heading(title, Modifier.weight(1f).offset(x = (-20).dp), Type.h1.copy(fontSize = 20.5.sp), maxLines = 2)
     val description = stringResource(R.string.step_of, step)
     Row(Modifier.clearAndSetSemantics { contentDescription = description }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -375,19 +376,19 @@ private fun WizardFrame(caption: String, footer: @Composable ColumnScope.() -> U
     val w = LocalWindow.current
     if (w.wide) Row(Modifier.fillMaxSize()) {
         Coast(caption, Modifier.width(w.width * .378f).fillMaxHeight())
-        Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)).padding(top = 10.dp, bottom = 14.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(safeInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)).padding(top = 10.dp, bottom = 14.dp)) {
             body(Modifier.weight(1f), PaddingValues(horizontal = 34.dp)) { }
             Column(Modifier.padding(horizontal = 34.dp).padding(top = 8.dp), Arrangement.spacedBy(8.dp), content = footer)
         }
     } else Column(Modifier.fillMaxSize().imePadding()) {
         body(Modifier.weight(1f), PaddingValues(horizontal = 20.dp)) { Coast(caption, Modifier.fillMaxWidth().height((w.height * .327f).coerceIn(190.dp, 380.dp))) }
-        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(8.dp), content = footer)
+        Column(Modifier.windowInsetsPadding(safeInsets.only(WindowInsetsSides.Bottom)).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp), Arrangement.spacedBy(8.dp), content = footer)
     }
 }
 
 @Composable
-private fun Wizard(step: Int, title: String, caption: String, back: () -> Unit, footer: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) = WizardFrame(caption, footer) { modifier, padding, header ->
-    Column(modifier.verticalScroll(rememberScrollState())) { header(); Column(Modifier.padding(padding).padding(top = if (LocalWindow.current.wide) 0.dp else 10.dp, bottom = 8.dp)) { WizardHead(step, title, back); content() } }
+private fun Wizard(step: Int, title: String, caption: String, back: () -> Unit, start: Boolean = false, footer: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) = WizardFrame(caption, footer) { modifier, padding, header ->
+    Column(modifier.verticalScroll(rememberScrollState())) { header(); Column(Modifier.padding(padding).padding(top = if (LocalWindow.current.wide) 0.dp else 10.dp, bottom = 8.dp)) { WizardHead(step, title, back, start); content() } }
 }
 
 // ---- Schritt 2 ----
@@ -405,10 +406,11 @@ private fun Form(s: SetupState, model: SetupViewModel, back: () -> Unit) {
             model.edit { it.copy(file = uri.toString(), fileName = name ?: uri.lastPathSegment) }
         }
     }
-    val pick = { picker.launch(arrayOf("*/*")) }
+    // Fernsehgeraete bringen oft keine Dateiauswahl mit.
+    val pick = { runCatching { picker.launch(arrayOf("*/*")) }.onFailure { model.state.update { it.copy(invalid = "picker") } }; Unit }
     val xtream = s.type == SourceType.XTREAM; val local = s.type == SourceType.M3U_FILE
     Wizard(
-        2, stringResource(if (xtream) R.string.xtream else R.string.m3u_playlist), stringResource(if (xtream) R.string.xtream_caption else R.string.m3u_caption), back,
+        2, stringResource(if (xtream) R.string.xtream else R.string.m3u_playlist), stringResource(if (xtream) R.string.xtream_caption else R.string.m3u_caption), back, start = true,
         footer = {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Glyph(R.drawable.ic_lock_keyhole, 14.dp, Sky.secondary); Sub(stringResource(if (xtream && !s.remember) R.string.not_stored_note else R.string.stored_note), maxLines = 2) }
             if (local && s.file == null) Cta(stringResource(R.string.file_pick), R.drawable.ic_folder_open, Modifier.fillMaxWidth(), onClick = pick)
@@ -442,7 +444,7 @@ private fun Form(s: SetupState, model: SetupViewModel, back: () -> Unit) {
                     Text(if (s.file != null) s.fileName ?: stringResource(R.string.file_current) else stringResource(R.string.file_choose), color = Sky.accent, style = Type.bodyBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     Sub(stringResource(if (s.file != null) R.string.file_other else R.string.file_types))
                 }
-                problem("file", R.string.file_choose)
+                problem("file", R.string.file_choose); problem("picker", R.string.file_no_picker)
             } else { Field(stringResource(R.string.m3u_url), R.drawable.ic_link, s.url, { v -> model.edit { it.copy(url = v) } }, placeholder = stringResource(R.string.m3u_hint), keyboard = uri); problem("url", R.string.err_url) }
             Field(stringResource(R.string.xmltv_optional), R.drawable.ic_calendar_days, s.epg, { v -> model.edit { it.copy(epg = v) } }, placeholder = stringResource(R.string.xmltv_hint), keyboard = uri); problem("epg", R.string.err_url)
             nameField()
@@ -494,7 +496,7 @@ private fun FavoritePicker(s: SetupState, model: SetupViewModel, back: () -> Uni
     Column(modifier) {
         header()
         Column(Modifier.padding(padding)) {
-            WizardHead(4, stringResource(R.string.your_favorites), back)
+            WizardHead(4, stringResource(R.string.your_favorites), back, start = true)
             Field(stringResource(R.string.channel_search), R.drawable.ic_search, s.query, { v -> model.edit { it.copy(query = v) } }, placeholder = stringResource(R.string.channel_search), showLabel = false)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Sub(pluralStringResource(R.plurals.selected, s.picked.size, s.picked.size), Modifier.weight(1f)); if (s.picked.isNotEmpty()) LinkText(stringResource(R.string.clear_selection)) { model.edit { it.copy(picked = emptyList()) } } else Box(Modifier.height(48.dp)) }
         }
