@@ -5,6 +5,9 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.favuno.player.data.db.FavunoDatabase
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import app.favuno.player.data.prefs.PictureFormat
 import app.favuno.player.data.prefs.PinResult
 import app.favuno.player.data.prefs.SettingsStore
 import app.favuno.player.data.prefs.BufferMode
@@ -57,6 +60,15 @@ class SettingsAndMigrationTest {
             assertEquals("Titel", db.user().reminder(3)!!.title)
             db.close()
         }
+    }
+
+    @Test fun fuellendesBildAusAlterVersionBleibt() = runBlocking {
+        val file = File.createTempFile("alt", ".preferences_pb").also { it.delete() }
+        val raw = PreferenceDataStoreFactory.create { file }
+        val store = SettingsStore(raw) { NOW }
+        assertEquals(PictureFormat.ORIGINAL, store.current().picture)
+        raw.edit { it[booleanPreferencesKey("zoom")] = true }; assertEquals(PictureFormat.FILL, store.current().picture)
+        store.update { it.copy(picture = PictureFormat.ORIGINAL) }; assertEquals(PictureFormat.ORIGINAL, store.current().picture)
     }
 
     @Test fun einstellungenUndPin() = runBlocking {

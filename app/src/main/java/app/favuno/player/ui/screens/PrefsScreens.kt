@@ -69,6 +69,7 @@ import app.favuno.player.data.net.ErrorKind
 import app.favuno.player.data.net.Urls
 import app.favuno.player.data.prefs.BufferMode
 import app.favuno.player.data.prefs.LiveFormat
+import app.favuno.player.data.prefs.PictureFormat
 import app.favuno.player.data.prefs.PinResult
 import app.favuno.player.data.prefs.Settings
 import app.favuno.player.domain.Validity
@@ -342,7 +343,7 @@ fun PlayerPrefsScreen(app: AppViewModel) {
         ChoiceRow(stringResource(R.string.pref_format), listOf(LiveFormat.AUTO to stringResource(R.string.automatic), LiveFormat.HLS to "HLS", LiveFormat.TS to "MPEG-TS"), s.liveFormat, sub = stringResource(R.string.pref_format_sub)) { v -> app.save { it.copy(liveFormat = v) } }
         ToggleRow(stringResource(R.string.pref_auto_live), s.autoLive, sub = stringResource(R.string.pref_auto_live_sub)) { v -> app.save { it.copy(autoLive = v) } }
         ToggleRow(stringResource(R.string.pref_auto_next), s.autoNext) { v -> app.save { it.copy(autoNext = v) } }
-        ToggleRow(stringResource(R.string.pref_zoom), s.zoom, sub = stringResource(R.string.pref_zoom_sub)) { v -> app.save { it.copy(zoom = v) } }
+        ChoiceRow(stringResource(R.string.picture_format), PictureFormat.entries.map { it to pictureText(it) }, s.picture, sub = stringResource(R.string.picture_sub)) { v -> app.save { it.copy(picture = v) } }
         if (!LocalTv.current) ToggleRow(stringResource(R.string.pref_swipe), s.swipeControls, sub = stringResource(R.string.pref_swipe_sub)) { v -> app.save { it.copy(swipeControls = v) } }
         Sub(stringResource(R.string.pref_restart_note), maxLines = 3)
     }

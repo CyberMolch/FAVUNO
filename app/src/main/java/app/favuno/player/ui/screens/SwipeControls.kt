@@ -1,9 +1,5 @@
 package app.favuno.player.ui.screens
 
-import android.provider.Settings
-import android.view.Window
-import android.view.WindowManager
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -35,14 +30,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import app.favuno.player.R
+import app.favuno.player.playback.BrightnessKeeper
 import app.favuno.player.playback.VolumeKeeper
 import app.favuno.player.ui.AppViewModel
 import app.favuno.player.ui.components.Glyph
@@ -55,7 +48,7 @@ enum class SwipeKind { BRIGHTNESS, VOLUME }
 
 /** Wischen im Vollbild: links Helligkeit, rechts Lautstaerke. */
 @Stable
-class SwipeControls(private val window: Window?, private val volume: VolumeKeeper, private val systemBrightness: () -> Float) {
+class SwipeControls(private val volume: VolumeKeeper, private val brightness: BrightnessKeeper) {
     var kind by mutableStateOf<SwipeKind?>(null)
         private set
     var level by mutableFloatStateOf(0f)
@@ -64,14 +57,11 @@ class SwipeControls(private val window: Window?, private val volume: VolumeKeepe
         internal set
     var dragging by mutableStateOf(false)
         private set
-    /** Vom Nutzer gewaehlte Helligkeit, -1 = Vorgabe des Geraets. */
-    var brightness by mutableFloatStateOf(-1f)
-        private set
 
     fun start(target: SwipeKind) {
         if (target == SwipeKind.VOLUME && !volume.adjustable) { kind = null; return }
         kind = target; dragging = true; visible = true
-        level = if (target == SwipeKind.VOLUME) volume.level else if (brightness >= 0) brightness else systemBrightness()
+        level = if (target == SwipeKind.VOLUME) volume.level else brightness.level
     }
 
     fun ignore() { kind = null }
@@ -79,38 +69,15 @@ class SwipeControls(private val window: Window?, private val volume: VolumeKeepe
     fun move(delta: Float) {
         val k = kind ?: return
         level = (level + delta).coerceIn(if (k == SwipeKind.BRIGHTNESS) 0.02f else 0f, 1f)
-        if (k == SwipeKind.BRIGHTNESS) applyBrightness(level) else volume.set(level)
+        if (k == SwipeKind.BRIGHTNESS) brightness.set(level) else volume.set(level)
     }
 
     fun end() { dragging = false }
-
-    /** Gilt nur fuer das Fenster der App und braucht deshalb keine Berechtigung. */
-    fun applyBrightness(value: Float) {
-        brightness = value
-        window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = if (value >= 0) value else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
-    }
-
-    /** Zurueck zu den Werten des Geraets. */
-    fun reset() { kind = null; dragging = false; visible = false; applyBrightness(-1f); volume.restore() }
-
-    fun release() { window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } } }
 }
 
 @Composable
 fun rememberSwipeControls(app: AppViewModel): SwipeControls {
-    val context = LocalContext.current
-    val activity = LocalActivity.current
-    val window = activity?.window
-    val state = remember(window) {
-        SwipeControls(window, app.container.volume) { runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(.5f).coerceIn(.02f, 1f) }
-    }
-    // Schon beim Pausieren: Wer die App aus der Uebersicht wischt, beendet sie womoeglich, bevor ein spaeterer Schritt laeuft.
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (activity?.isChangingConfigurations != true) state.reset() }
-    // Die Werte ueberstehen das Drehen und enden mit dem Vollbild.
-    DisposableEffect(state) {
-        if (app.playerBrightness >= 0) state.applyBrightness(app.playerBrightness)
-        onDispose { if (activity?.isChangingConfigurations == true) { app.playerBrightness = state.brightness; state.release() } else { app.playerBrightness = -1f; state.reset() } }
-    }
+    val state = remember { SwipeControls(app.container.volume, app.container.brightness) }
     LaunchedEffect(state.dragging, state.visible) { if (!state.dragging && state.visible) { delay(700); state.visible = false } }
     return state
 }

@@ -23,21 +23,26 @@ class VolumeKeeperTest {
     @Test fun schliessenStelltDieUrspruenglicheLautstaerkeHer() {
         volume = 4
         keeper.set(.8f); keeper.set(1f); assertEquals(max, volume)
-        keeper.restore(); assertEquals(4, volume)
+        keeper.pause(); assertEquals(4, volume)
+        // Zurueck in der offenen App gilt der eigene Wert wieder, nach dem Beenden nicht mehr
+        keeper.resume(); assertEquals(max, volume)
+        keeper.pause(); keeper.forget(); keeper.resume(); assertEquals(4, volume)
         // Danach ausserhalb geaendert: Der neue Wert ist der Ausgangspunkt
-        volume = 6; keeper.restore(); assertEquals(6, volume)
-        keeper.set(0f); keeper.restore(); assertEquals(6, volume)
+        volume = 6; keeper.pause(); assertEquals(6, volume)
+        keeper.set(0f); keeper.pause(); assertEquals(6, volume)
+        // Unterwegs geaendert: Das geht vor
+        volume = 2; keeper.resume(); assertEquals(2, volume); keeper.pause(); assertEquals(2, volume)
     }
 
-    @Test fun ohneWischenBleibtAllesUnberuehrt() { volume = 5; keeper.restore(); assertEquals(5, volume) }
+    @Test fun ohneWischenBleibtAllesUnberuehrt() { volume = 5; keeper.pause(); assertEquals(5, volume) }
 
     @Test fun wechselndeInterneAusgabenStoerenNicht() {
         val devices = shadowOf(audio)
         fun device(type: Int) = AudioDeviceInfoBuilder.newBuilder().setType(type).build()
         devices.setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))); volume = 4; keeper.set(1f)
-        devices.setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), device(AudioDeviceInfo.TYPE_TELEPHONY))); keeper.restore(); assertEquals(4, volume)
+        devices.setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), device(AudioDeviceInfo.TYPE_TELEPHONY))); keeper.pause(); assertEquals(4, volume)
         // Kopfhoerer angeschlossen: Wert des Lautsprechers nicht uebertragen
-        keeper.set(1f); devices.setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_WIRED_HEADPHONES))); volume = 2; keeper.restore(); assertEquals(2, volume)
+        keeper.set(1f); devices.setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_WIRED_HEADPHONES))); volume = 2; keeper.pause(); assertEquals(2, volume)
     }
 
     @Test fun aufloesungNamen() {

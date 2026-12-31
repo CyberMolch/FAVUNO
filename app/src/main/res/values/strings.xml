@@ -113,10 +113,8 @@
     <string name="file_pick">Datei auswählen</string>
     <string name="file_no_picker">Auf diesem Gerät gibt es keine Dateiauswahl. Nutze stattdessen einen M3U-Link.</string>
     <string name="file_types">.m3u oder .m3u8</string>
-    <string name="fill_screen">Bild füllend anzeigen</string>
     <string name="finish">Einrichtung abschließen</string>
     <string name="finish_without">Ohne Favoriten starten</string>
-    <string name="fit_screen">Ganzes Bild anzeigen</string>
     <string name="fix_credentials">Zugangsdaten korrigieren</string>
     <string name="forward">30 Sekunden vor</string>
     <string name="from_start">Von vorn</string>
@@ -250,8 +248,6 @@
     <string name="pref_subtitle_size">Größe der Untertitel</string>
     <string name="pref_subtitles">Untertitel anzeigen</string>
     <string name="pref_subtitles_sub">Sofern der Sender oder Titel Untertitel enthält.</string>
-    <string name="pref_zoom">Bild füllend anzeigen</string>
-    <string name="pref_zoom_sub">Schneidet im Vollbild Ränder ab, statt schwarze Balken zu zeigen.</string>
     <string name="previous_channel">Vorheriger Sender</string>
     <string name="profile">Profil</string>
     <string name="profile_add">Namen hinzufügen</string>
@@ -296,6 +292,14 @@
     <string name="show_hits">Alle einblenden (%1$d)</string>
     <string name="category_search">Kategorie suchen</string>
     <string name="switch_account">Konto wechseln oder hinzufügen</string>
+    <string name="picture_format">Bildformat</string>
+    <string name="picture_sub">Gilt im Vollbild für alle Sender, Filme und Serien.</string>
+    <string name="picture_original">Original</string>
+    <string name="picture_wide">16:9</string>
+    <string name="picture_classic">4:3</string>
+    <string name="picture_cinema">21:9</string>
+    <string name="picture_fill">Füllen, Ränder abschneiden</string>
+    <string name="picture_stretch">Strecken, Bild verzerren</string>
     <string name="resolution">Auflösung</string>
     <string name="resolution_unknown">Noch nicht bekannt</string>
     <string name="search_everywhere">Überall suchen</string>
@@ -303,7 +307,7 @@
     <string name="search_series">Serien durchsuchen</string>
     <string name="percent">%1$d %%</string>
     <string name="pref_swipe">Helligkeit und Lautstärke wischen</string>
-    <string name="pref_swipe_sub">Im Vollbild links nach oben oder unten wischen für die Helligkeit, rechts für die Lautstärke.</string>
+    <string name="pref_swipe_sub">Im Vollbild links nach oben oder unten wischen für die Helligkeit, rechts für die Lautstärke. Beim Beenden der App gelten wieder die Werte deines Geräts.</string>
     <string name="search_none_text">Zu „%1$s“ gibt es in dieser Liste keinen Treffer.</string>
     <string name="search_none_title">Nichts gefunden</string>
     <string name="search_start_text">Durchsucht werden Sender, Filme und Serien der aktiven Liste.</string>

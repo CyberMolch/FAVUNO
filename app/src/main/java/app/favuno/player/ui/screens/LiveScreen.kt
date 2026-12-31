@@ -66,6 +66,7 @@ import app.favuno.player.data.Playable
 import app.favuno.player.data.db.ChannelEntity
 import app.favuno.player.data.db.ProgramEntity
 import app.favuno.player.data.db.ReminderEntity
+import app.favuno.player.data.prefs.PictureFormat
 import app.favuno.player.playback.PlayError
 import app.favuno.player.playback.PlayStatus
 import app.favuno.player.playback.PlaybackController
@@ -196,7 +197,7 @@ private fun Modifier.aspect() = fillMaxWidth().layout { measurable, c ->
 private fun Stage(app: AppViewModel, channel: ChannelEntity, program: ProgramEntity?, now: Long, player: PlayerState, modifier: Modifier) = Framed(modifier.background(Color(0xFF060C16), RoundedCornerShape(12.dp))) {
     val mine = player.item?.key == channel.key
     if (!mine || player.status != PlayStatus.PLAYING) Art(program?.image, Modifier.fillMaxSize(), R.drawable.ic_tv_minimal_play)
-    if (mine) VideoSurface(app.playback, texture = !LocalTv.current, zoom = false, Modifier.fillMaxSize())
+    if (mine) VideoSurface(app.playback, texture = !LocalTv.current, PictureFormat.ORIGINAL, Modifier.fillMaxSize())
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x77000000), .33f to Color.Transparent, .45f to Color.Transparent, 1f to Color(0xED020611))))
     Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 6.dp, top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         LiveBadge(); if (mine) quality(player.videoWidth, player.videoHeight)?.let { TextBadge(it) }
@@ -246,14 +247,14 @@ private fun InsecureButton(app: AppViewModel) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoSurface(playback: PlaybackController, texture: Boolean, zoom: Boolean, modifier: Modifier = Modifier, subtitleScale: Float = 1f) {
+fun VideoSurface(playback: PlaybackController, texture: Boolean, picture: PictureFormat, modifier: Modifier = Modifier, subtitleScale: Float = 1f) {
     val player by playback.player.collectAsStateWithLifecycle()
     AndroidView(
         factory = { c -> LayoutInflater.from(c).inflate(if (texture) R.layout.player_texture else R.layout.player_surface, null) as PlayerView },
         modifier = modifier, onRelease = { it.player = null },
         update = {
             it.player = player
-            it.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+            it.resizeMode = when (picture) { PictureFormat.ORIGINAL -> AspectRatioFrameLayout.RESIZE_MODE_FIT; PictureFormat.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; else -> AspectRatioFrameLayout.RESIZE_MODE_FILL }
             it.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
         },
     )

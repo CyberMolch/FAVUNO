@@ -23,6 +23,9 @@ import javax.crypto.spec.PBEKeySpec
 enum class BufferMode { SHORT, NORMAL, LARGE }
 enum class LiveFormat { AUTO, HLS, TS }
 
+/** Bildformat im Vollbild. [ratio]: erzwungenes Seitenverhaeltnis. FILL schneidet Raender ab, STRETCH verzerrt. */
+enum class PictureFormat(val ratio: Float? = null) { ORIGINAL, WIDE(16f / 9f), CLASSIC(4f / 3f), CINEMA(21f / 9f), FILL, STRETCH }
+
 data class Settings(
     val activeSource: Long? = null,
     val profileName: String = "",
@@ -31,7 +34,7 @@ data class Settings(
     val liveFormat: LiveFormat = LiveFormat.AUTO,
     val autoLive: Boolean = true,
     val autoNext: Boolean = true,
-    val zoom: Boolean = false,
+    val picture: PictureFormat = PictureFormat.ORIGINAL,
     val audioLanguage: String = "de",
     val subtitles: Boolean = false,
     val subtitleLanguage: String = "de",
@@ -56,7 +59,7 @@ class SettingsStore(private val store: DataStore<Preferences>, private val now: 
     private object K {
         val source = longPreferencesKey("source"); val profile = stringPreferencesKey("profile"); val sw = booleanPreferencesKey("software_decoder")
         val buffer = stringPreferencesKey("buffer"); val format = stringPreferencesKey("live_format"); val autoLive = booleanPreferencesKey("auto_live")
-        val autoNext = booleanPreferencesKey("auto_next"); val zoom = booleanPreferencesKey("zoom"); val audio = stringPreferencesKey("audio_language")
+        val autoNext = booleanPreferencesKey("auto_next"); val picture = stringPreferencesKey("picture_format"); /** Bis 1.0.4 */ val zoom = booleanPreferencesKey("zoom"); val audio = stringPreferencesKey("audio_language")
         val subs = booleanPreferencesKey("subtitles"); val subLang = stringPreferencesKey("subtitle_language"); val subScale = floatPreferencesKey("subtitle_scale")
         val refresh = intPreferencesKey("refresh_hours"); val wifi = booleanPreferencesKey("refresh_wifi"); val parental = booleanPreferencesKey("parental")
         val pin = stringPreferencesKey("pin"); val pinFails = intPreferencesKey("pin_fails"); val pinUntil = longPreferencesKey("pin_until"); val lead = intPreferencesKey("reminder_lead")
@@ -67,7 +70,7 @@ class SettingsStore(private val store: DataStore<Preferences>, private val now: 
         val d = Settings()
         Settings(
             p[K.source], p[K.profile] ?: d.profileName, p[K.sw] ?: d.softwareDecoder, enumOr(p[K.buffer], d.buffer), enumOr(p[K.format], d.liveFormat),
-            p[K.autoLive] ?: d.autoLive, p[K.autoNext] ?: d.autoNext, p[K.zoom] ?: d.zoom, p[K.audio] ?: d.audioLanguage, p[K.subs] ?: d.subtitles,
+            p[K.autoLive] ?: d.autoLive, p[K.autoNext] ?: d.autoNext, enumOr(p[K.picture], if (p[K.zoom] == true) PictureFormat.FILL else d.picture), p[K.audio] ?: d.audioLanguage, p[K.subs] ?: d.subtitles,
             p[K.subLang] ?: d.subtitleLanguage, p[K.subScale] ?: d.subtitleScale, p[K.refresh] ?: d.refreshHours, p[K.wifi] ?: d.refreshWifiOnly,
             p[K.parental] ?: d.parental, p[K.pin] != null, p[K.lead] ?: d.reminderLeadMinutes, p[K.swipe] ?: d.swipeControls,
         )
@@ -81,7 +84,7 @@ class SettingsStore(private val store: DataStore<Preferences>, private val now: 
         store.edit { p ->
             if (s.activeSource == null) p.remove(K.source) else p[K.source] = s.activeSource
             p[K.profile] = s.profileName; p[K.sw] = s.softwareDecoder; p[K.buffer] = s.buffer.name; p[K.format] = s.liveFormat.name
-            p[K.autoLive] = s.autoLive; p[K.autoNext] = s.autoNext; p[K.zoom] = s.zoom; p[K.audio] = s.audioLanguage; p[K.subs] = s.subtitles
+            p[K.autoLive] = s.autoLive; p[K.autoNext] = s.autoNext; p[K.picture] = s.picture.name; p[K.audio] = s.audioLanguage; p[K.subs] = s.subtitles
             p[K.subLang] = s.subtitleLanguage; p[K.subScale] = s.subtitleScale; p[K.refresh] = s.refreshHours; p[K.wifi] = s.refreshWifiOnly
             p[K.parental] = s.parental; p[K.lead] = s.reminderLeadMinutes; p[K.swipe] = s.swipeControls
         }

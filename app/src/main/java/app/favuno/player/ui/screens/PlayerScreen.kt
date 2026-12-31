@@ -12,6 +12,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.favuno.player.R
 import app.favuno.player.data.Playable
+import app.favuno.player.data.prefs.PictureFormat
 import app.favuno.player.playback.PlayStatus
 import app.favuno.player.playback.TrackOption
 import app.favuno.player.ui.AppViewModel
@@ -94,12 +96,15 @@ fun PlayerScreen(app: AppViewModel, key: String) {
     var controls by rememberSaveable { mutableStateOf(true) }
     var touches by remember { mutableIntStateOf(0) }
     var tracks by rememberSaveable { mutableStateOf(false) }
+    var formats by rememberSaveable { mutableStateOf(false) }
+    val sheet = tracks || formats
+    val picture = settings?.picture ?: PictureFormat.ORIGINAL
     val context = LocalContext.current
     val touchExploration = remember { (context.getSystemService(AccessibilityManager::class.java))?.isTouchExplorationEnabled == true }
 
     // Nach Prozessende oder Direktaufruf: anhand des Schluessels neu starten.
     LaunchedEffect(Unit) { if (app.playback.state.value.item == null) app.playKey(key) }
-    LaunchedEffect(controls, touches, s.status, tracks) { if (controls && s.status == PlayStatus.PLAYING && !tracks && !touchExploration) { delay(4000); controls = false } }
+    LaunchedEffect(controls, touches, s.status, sheet) { if (controls && s.status == PlayStatus.PLAYING && !sheet && !touchExploration) { delay(4000); controls = false } }
 
 
     val channel = (item as? Playable.Live)?.channel
@@ -123,22 +128,22 @@ fun PlayerScreen(app: AppViewModel, key: String) {
     var swallow by remember { mutableIntStateOf(0) }
     val stuck = s.status == PlayStatus.ERROR || s.status == PlayStatus.ENDED
     LaunchedEffect(peek, touches) { if (peek) { delay(2500); peek = false } }
-    if (tv) LaunchedEffect(controls, stuck, tracks) { if (!tracks) { delay(80); if (controls || stuck) runCatching { main.requestFocus() } else runCatching { root.requestFocus() } } }
+    if (tv) LaunchedEffect(controls, stuck, sheet) { if (!sheet) { delay(80); if (controls || stuck) runCatching { main.requestFocus() } else runCatching { root.requestFocus() } } }
     BackHandler(tv && controls && !stuck && s.status != PlayStatus.IDLE) { controls = false }
-    BackHandler(tracks) { tracks = false }
+    BackHandler(sheet) { tracks = false; formats = false }
     fun key(e: KeyEvent): Boolean {
         val code = e.keyCode
         if (e.action == KeyEvent.ACTION_UP) return (code == swallow).also { if (it) swallow = 0 }
         if (e.action != KeyEvent.ACTION_DOWN) return false
         touches++
-        val open = controls || stuck || tracks
+        val open = controls || stuck || sheet
         val used = when (code) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (e.repeatCount == 0) app.playback.toggle(); peek = true; true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { app.playback.seekBy(30_000); peek = true; true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { app.playback.seekBy(-10_000); peek = true; true }
             KeyEvent.KEYCODE_CHANNEL_UP -> { zap(1); peek = true; true }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1); peek = true; true }
-            KeyEvent.KEYCODE_MENU -> { if (s.audio.size > 1 || s.text.isNotEmpty()) tracks = !tracks else controls = true; true }
+            KeyEvent.KEYCODE_MENU -> { if (sheet) { tracks = false; formats = false } else if (s.videoWidth > 0 || s.audio.size > 1 || s.text.isNotEmpty()) tracks = true else controls = true; true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (open) false else { controls = true; true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (open) false else { if (channel != null) { if (e.repeatCount == 0) zap(if (code == KeyEvent.KEYCODE_DPAD_UP) 1 else -1); peek = true } else controls = true; true }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (open) false else { if (channel == null) { app.playback.seekBy(if (code == KeyEvent.KEYCODE_DPAD_LEFT) -10_000 else 30_000); peek = true } else controls = true; true }
@@ -152,11 +157,11 @@ fun PlayerScreen(app: AppViewModel, key: String) {
     val wide = LocalWindow.current.wide
     val toggleLabel = stringResource(R.string.controls_toggle)
 
-    Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Color.Black) else Modifier).onPreviewKeyEvent { key(it.nativeKeyEvent) }.focusRequester(root).swipeControls(swipe, !tv && !tracks && settings?.swipeControls != false).clickable(null, null, onClickLabel = toggleLabel) { controls = !controls }.testTag("player")) {
+    Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Color.Black) else Modifier).onPreviewKeyEvent { key(it.nativeKeyEvent) }.focusRequester(root).swipeControls(swipe, !tv && !sheet && settings?.swipeControls != false).clickable(null, null, onClickLabel = toggleLabel) { controls = !controls }.testTag("player")) {
         val stage = if (wide) Modifier.fillMaxSize() else Modifier.fillMaxWidth().align(Alignment.Center)
-        Box(stage.then(if (wide) Modifier else Modifier.aspectRatio(16f / 9f))) {
+        Box(stage.then(if (wide) Modifier else Modifier.aspectRatio(picture.ratio ?: (16f / 9f))), Alignment.Center) {
             if (s.status != PlayStatus.PLAYING && s.videoHeight == 0) Art(image, Modifier.fillMaxSize(), R.drawable.ic_tv_minimal_play)
-            VideoSurface(app.playback, texture = false, zoom = settings?.zoom == true, Modifier.fillMaxSize(), settings?.subtitleScale ?: 1f)
+            VideoSurface(app.playback, texture = false, picture, (picture.ratio?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()).testTag("video"), settings?.subtitleScale ?: 1f)
         }
         AnimatedVisibility(controls || peek || stuck, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Brush.verticalGradient(0f to Color(0xCC030913), .4f to Color.Transparent, .55f to Color(0x08030913), 1f to Color(0xED030913))) else Modifier).windowInsetsPadding(topInsets).padding(horizontal = if (wide) 16.dp else 14.dp)) {
@@ -166,7 +171,7 @@ fun PlayerScreen(app: AppViewModel, key: String) {
                     quality(s.videoWidth, s.videoHeight)?.let { TextBadge(it) }
                     if (s.isLive) LiveBadge(Modifier.padding(start = 6.dp))
                     if (s.videoWidth > 0 || s.audio.size > 1 || s.text.isNotEmpty()) IconBtn(R.drawable.ic_captions, R.string.audio_title) { tracks = true }
-                    IconBtn(R.drawable.ic_proportions, if (settings?.zoom == true) R.string.fit_screen else R.string.fill_screen) { touches++; app.save { it.copy(zoom = !it.zoom) } }
+                    IconBtn(R.drawable.ic_proportions, R.string.picture_format) { formats = true }
                 }
                 Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(if (wide) 34.dp else 20.dp), Alignment.CenterVertically) {
                     if (s.status == PlayStatus.ERROR) Box(Modifier.focusRequester(main).focusGroup()) { ErrorOverlay(app, s.error) }
@@ -199,8 +204,14 @@ fun PlayerScreen(app: AppViewModel, key: String) {
         }
         SwipeIndicator(swipe)
         if (tracks) TrackSheet(s.videoWidth, s.videoHeight, s.audio, s.text, { app.playback.select(it) }) { tracks = false }
+        if (formats) Sheet(stringResource(R.string.picture_format), { formats = false }) {
+            PictureFormat.entries.forEach { f -> Option(pictureText(f), f == picture) { formats = false; app.save { it.copy(picture = f) } } }
+        }
     }
 }
+
+@Composable
+fun pictureText(f: PictureFormat) = stringResource(when (f) { PictureFormat.ORIGINAL -> R.string.picture_original; PictureFormat.WIDE -> R.string.picture_wide; PictureFormat.CLASSIC -> R.string.picture_classic; PictureFormat.CINEMA -> R.string.picture_cinema; PictureFormat.FILL -> R.string.picture_fill; PictureFormat.STRETCH -> R.string.picture_stretch })
 
 @Composable
 private fun SeekBar(app: AppViewModel, onTouch: () -> Unit) {
@@ -223,16 +234,21 @@ private fun SeekBar(app: AppViewModel, onTouch: () -> Unit) {
 }
 
 @Composable
-private fun TrackSheet(width: Int, height: Int, audio: List<TrackOption>, text: List<TrackOption>, onSelect: (TrackOption?) -> Unit, onClose: () -> Unit) =
+private fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
     Box(Modifier.fillMaxSize().background(Color(0x99030913)).focusProperties { onExit = { cancelFocusChange() } }.focusGroup().clickable(null, null, onClick = onClose), Alignment.Center) {
         Column(Modifier.padding(20.dp).widthIn(max = 460.dp).fillMaxWidth().clickable(null, null) { }.tile().verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Heading(stringResource(R.string.audio_title), Modifier.weight(1f), Type.h2); IconBtn(R.drawable.ic_x, R.string.close, modifier = Modifier.initialFocus(), onClick = onClose) }
-            Sub(stringResource(R.string.resolution))
-            Text(if (width > 0 && height > 0) "$width × $height · ${resolutionName(width, height)}" else stringResource(R.string.resolution_unknown), Modifier.padding(start = 8.dp, top = 8.dp, bottom = 14.dp).testTag("resolution"), style = Type.bodyBold)
-            if (audio.isNotEmpty()) { Sub(stringResource(R.string.audio_track)); audio.forEach { o -> Option(o.label.ifEmpty { stringResource(R.string.track_n, o.group + 1) }, o.selected) { onSelect(o) } } }
-            if (text.isNotEmpty()) { Sub(stringResource(R.string.subtitles), Modifier.padding(top = 8.dp)); Option(stringResource(R.string.off), text.none { it.selected }) { onSelect(null) }; text.forEach { o -> Option(o.label.ifEmpty { stringResource(R.string.track_n, o.group + 1) }, o.selected) { onSelect(o) } } }
+            Row(verticalAlignment = Alignment.CenterVertically) { Heading(title, Modifier.weight(1f), Type.h2); IconBtn(R.drawable.ic_x, R.string.close, modifier = Modifier.initialFocus(), onClick = onClose) }
+            content()
         }
     }
+
+@Composable
+private fun TrackSheet(width: Int, height: Int, audio: List<TrackOption>, text: List<TrackOption>, onSelect: (TrackOption?) -> Unit, onClose: () -> Unit) = Sheet(stringResource(R.string.audio_title), onClose) {
+    Sub(stringResource(R.string.resolution))
+    Text(if (width > 0 && height > 0) "$width × $height · ${resolutionName(width, height)}" else stringResource(R.string.resolution_unknown), Modifier.padding(start = 8.dp, top = 8.dp, bottom = 14.dp).testTag("resolution"), style = Type.bodyBold)
+    if (audio.isNotEmpty()) { Sub(stringResource(R.string.audio_track)); audio.forEach { o -> Option(o.label.ifEmpty { stringResource(R.string.track_n, o.group + 1) }, o.selected) { onSelect(o) } } }
+    if (text.isNotEmpty()) { Sub(stringResource(R.string.subtitles), Modifier.padding(top = 8.dp)); Option(stringResource(R.string.off), text.none { it.selected }) { onSelect(null) }; text.forEach { o -> Option(o.label.ifEmpty { stringResource(R.string.track_n, o.group + 1) }, o.selected) { onSelect(o) } } }
+}
 
 @Composable
 private fun Option(label: String, on: Boolean, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap(role = Role.RadioButton, onClick = onClick).padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Mark(on); Text(label, style = if (on) Type.bodyBold else Type.body) }

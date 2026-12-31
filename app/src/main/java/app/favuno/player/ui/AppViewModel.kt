@@ -104,8 +104,6 @@ class AppViewModel(val container: AppContainer, private val saved: SavedStateHan
     fun selectChannel(key: String) { saved["channel"] = key }
     fun openChannel(key: String) { selectChannel(key); saved["mode"] = 1; openTab(Tab.LIVE) }
 
-    /** Im Vollbild gewaehlte Helligkeit waehrend des Drehens, -1 = Vorgabe des Geraets. */
-    var playerBrightness = -1f
     fun openPlayer(item: Playable, fromStart: Boolean = false) { playback.play(item, fromStart); go(Screen.PLAYER, item.key) }
 
     /** Startet anhand des gespeicherten Schluessels, etwa nach Prozessende oder aus „Weiterschauen". Der Jugendschutz gilt auch hier. */

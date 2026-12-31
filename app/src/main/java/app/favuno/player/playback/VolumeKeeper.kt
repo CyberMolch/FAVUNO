@@ -5,12 +5,13 @@ import android.media.AudioManager
 import kotlin.math.roundToInt
 
 /**
- * Lautstaerke per Wischgeste. Sie gilt nur im Vollbild: Beim Schliessen des Players oder Verlassen der App kommt die
- * urspruengliche Lautstaerke des Geraets zurueck. Android fuehrt sie je Ausgabe (Lautsprecher, Kopfhoerer) getrennt,
+ * Lautstaerke per Wischgeste. Sie gilt in der ganzen App: Beim Verlassen kommt die urspruengliche Lautstaerke des
+ * Geraets zurueck, beim Beenden wird der eigene Wert vergessen. Android fuehrt sie je Ausgabe (Lautsprecher, Kopfhoerer) getrennt,
  * deshalb wird sie auch hier getrennt gemerkt. Ein Kopfhoerer bekommt nie den Wert des Lautsprechers.
  */
 class VolumeKeeper(private val audio: AudioManager) {
     private val originals = HashMap<Set<Int>, Int>()
+    private var paused: Pair<Set<Int>, Int>? = null
 
     val adjustable get() = !audio.isVolumeFixed
     val level get() = current.toFloat() / max
@@ -26,11 +27,21 @@ class VolumeKeeper(private val audio: AudioManager) {
         apply(index)
     }
 
-    /** Stellt den Geraetewert wieder her. Ohne vorheriges Wischen passiert nichts. */
-    fun restore() {
-        originals[route]?.let { if (it != current) apply(it) }
-        originals.clear()
+    /** App verlassen: Geraetewert wiederherstellen, eigenen Wert fuer die Rueckkehr merken. Ohne Wischen passiert nichts. */
+    fun pause() {
+        val r = route; val original = originals[r] ?: return
+        if (current != original) { paused = r to current; apply(original) }
     }
+
+    /** Zurueck in der noch offenen App. Hat der Nutzer die Lautstaerke inzwischen geaendert, bleibt es dabei. */
+    fun resume() {
+        val (r, index) = paused ?: return
+        paused = null
+        if (route == r && current == originals[r]) apply(index) else originals.remove(r)
+    }
+
+    /** App beendet: beim naechsten Start gilt der Geraetewert. */
+    fun forget() { paused = null; originals.clear() }
 
     // Bei „Bitte nicht stoeren" kann Android die Aenderung ablehnen.
     private fun apply(index: Int) { runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0) } }

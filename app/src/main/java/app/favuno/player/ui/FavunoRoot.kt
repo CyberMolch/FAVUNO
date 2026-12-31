@@ -2,8 +2,8 @@ package app.favuno.player.ui
 
 import android.animation.ValueAnimator
 import android.app.Activity
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -163,6 +163,9 @@ private fun Main(app: AppViewModel) {
     val route = stack.lastOrNull()
     BackHandler(stack.isNotEmpty()) { app.back() }
     BackHandler(stack.isEmpty() && tab != 0) { app.openTab(Tab.HOME) }
+    // Neuere Android-Versionen legen die App sonst nur in den Hintergrund. Zurueck auf der Startseite soll sie beenden.
+    val activity = LocalActivity.current
+    BackHandler(stack.isEmpty() && tab == 0) { activity?.finish() }
 
     // Verbindungen enden, sobald weder Live-TV noch der Player sichtbar ist.
     val playing = route?.screen == Screen.PLAYER || (route == null && tab == Tab.LIVE.ordinal)
@@ -176,12 +179,7 @@ private fun Main(app: AppViewModel) {
     LaunchedEffect(fullscreen, windowFocused) {
         val bars = (view.context as? Activity)?.let { WindowCompat.getInsetsController(it.window, view) } ?: return@LaunchedEffect
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (!fullscreen) {
-            bars.show(WindowInsetsCompat.Type.systemBars())
-            // Zur Sicherheit unabhaengig vom Player: ausserhalb des Vollbilds gelten immer die Werte des Geraets.
-            app.container.volume.restore()
-            (view.context as? Activity)?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
-        }
+        if (!fullscreen) bars.show(WindowInsetsCompat.Type.systemBars())
         else for (wait in longArrayOf(0, 500, 1500, 3000)) { delay(wait); bars.hide(WindowInsetsCompat.Type.systemBars()) }
     }
 

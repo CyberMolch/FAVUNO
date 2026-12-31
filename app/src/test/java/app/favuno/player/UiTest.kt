@@ -138,19 +138,51 @@ class UiTest {
         rotate(true); awaitTag("player"); assertEquals(.02f, light()); rotate(false); awaitTag("player"); assertEquals(.02f, light())
         // Am Rand gehoert das Wischen dem System
         swipe(.15f, .995f, .5f); assertEquals(.02f, light())
-        // Player schliessen: beides zurueck auf die Werte des Geraets
-        rule.runOnUiThread { model.back() }; rule.waitUntil(5_000) { tick(); light() == -1f && audio.getStreamVolume(stream) == 3 }
-        // App verlassen, waehrend das Vollbild offen ist
-        rule.runOnUiThread { model.go(Screen.PLAYER, "live:fjord") }; awaitTag("player")
-        swipe(.85f, .8f, .2f); swipe(.15f, .8f, .2f); assertTrue(audio.getStreamVolume(stream) > 3); assertEquals(1f, light())
-        rotate(true); awaitTag("player"); assertTrue(audio.getStreamVolume(stream) > 3); rotate(false); awaitTag("player")
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); assertEquals(3, audio.getStreamVolume(stream)); assertEquals(-1f, light())
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); assertEquals(3, audio.getStreamVolume(stream)); assertEquals(-1f, light())
-        rule.runOnUiThread { model.back() }; rule.waitForIdle()
+        // In der Senderliste mit Livebild bleibt beides
+        val quiet = audio.getStreamVolume(stream); assertTrue(quiet != 3)
+        rule.runOnUiThread { model.back(); model.openTab(Tab.LIVE) }; await("Senderliste"); assertEquals(.02f, light()); assertEquals(quiet, audio.getStreamVolume(stream))
+        // App nur verlassen: draussen gelten die Werte des Geraets, bei der Rueckkehr wieder die eigenen
+        val scenario = rule.activityRule.scenario
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); assertEquals(3, audio.getStreamVolume(stream)); assertTrue("${light()}", light() != .02f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)); assertEquals(-1f, light())
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); assertEquals(quiet, audio.getStreamVolume(stream)); assertEquals(.02f, light())
+        // Helligkeit am Handy selbst verstellt: Die gilt
+        val resolver = rule.activity.contentResolver
+        android.provider.Settings.System.putInt(resolver, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0); android.provider.Settings.System.putInt(resolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 77)
+        rule.runOnUiThread { container.brightness.followDevice() }; assertEquals(-1f, light())
         // Abgeschaltet passiert nichts
         runBlocking { container.settings.update { it.copy(swipeControls = false) } }; rule.waitUntil(5_000) { tick(); model.settings.value?.swipeControls == false }
         rule.runOnUiThread { model.go(Screen.PLAYER, "live:fjord") }; awaitTag("player")
         swipe(.15f, .8f, .2f); assertEquals(-1f, light())
+    }
+
+    @Test fun bildformatWaehlen() {
+        openDemo()
+        rotate(true); rule.runOnUiThread { model.go(Screen.PLAYER, "live:fjord") }; awaitTag("player")
+        fun ratio() = rule.onNodeWithTag("video", useUnmergedTree = true).fetchSemanticsNode().size.let { it.width.toFloat() / it.height }
+        fun pick(name: String) {
+            rule.waitUntil(8_000) { tick(); if (rule.onAllNodes(hasContentDescription("Bildformat")).fetchSemanticsNodes().isEmpty()) rule.onNodeWithTag("player").performClick(); rule.onAllNodes(hasContentDescription("Bildformat")).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasContentDescription("Bildformat")).performClick(); await(name); rule.onNodeWithText(name).performScrollTo().performClick(); rule.waitForIdle()
+        }
+        val full = ratio()
+        for ((name, value) in listOf("4:3" to 4f / 3, "16:9" to 16f / 9, "21:9" to 21f / 9, "Strecken, Bild verzerren" to full, "Original" to full)) {
+            pick(name); rule.waitUntil(5_000) { tick(); kotlin.math.abs(ratio() - value) < .02f }
+        }
+        pick("4:3"); rule.waitUntil(5_000) { tick(); model.settings.value?.picture == app.favuno.player.data.prefs.PictureFormat.CLASSIC }
+        rotate(false); awaitTag("player"); assertEquals(4f / 3, ratio(), .02f)
+    }
+
+    @Test fun beendenSetztHelligkeitUndLautstaerkeZurueck() {
+        openDemo()
+        val levels = container
+        val audio = rule.activity.getSystemService(android.media.AudioManager::class.java)
+        val stream = android.media.AudioManager.STREAM_MUSIC
+        audio.setStreamVolume(stream, 3, 0)
+        rule.runOnUiThread { levels.volume.set(1f); levels.brightness.set(1f) }; assertTrue(audio.getStreamVolume(stream) > 3)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed(); assertTrue(rule.activity.isFinishing) }
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.DESTROYED)
+        assertEquals(3, audio.getStreamVolume(stream)); assertEquals(-1f, levels.brightness.chosen)
+        levels.volume.resume(); assertEquals(3, audio.getStreamVolume(stream))
     }
 
     @Test fun senderAusblendenUndWiederEinblenden() {
