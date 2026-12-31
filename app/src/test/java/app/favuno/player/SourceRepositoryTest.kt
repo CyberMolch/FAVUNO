@@ -21,6 +21,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
@@ -37,6 +38,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
 
@@ -174,6 +176,10 @@ class SourceRepositoryTest {
             tls.enqueue(MockResponse(body = "#EXTM3U"))
             fun input(u: String) = SourceInput("T", SourceType.M3U_URL, SourceSecret(listUrl = u), true, false)
             assertEquals(ErrorKind.TLS, failure { repo.importContent(repo.createDraft(input(tls.url("/a.m3u").newBuilder().host("localhost").build().toString()))) })
+            // Mehrere Adressen, von denen die erste nicht antwortet: Die eigentliche Ursache muss sichtbar bleiben.
+            val dual = object : Dns { override fun lookup(hostname: String) = listOf(InetAddress.getByName("127.0.0.77"), InetAddress.getByName("127.0.0.1")) }
+            val twoAddresses = SourceRepository(db, Http(OkHttpClient.Builder().dns(dual).build()), app.container.box, app.contentResolver, { NOW })
+            assertEquals(ErrorKind.TLS, failure { twoAddresses.importContent(twoAddresses.createDraft(input(tls.url("/a.m3u").newBuilder().host("localhost").build().toString()))) })
             // Vertrauenswuerdiger Server leitet auf http weiter
             val trust = HandshakeCertificates.Builder().addTrustedCertificate(held.certificate).build()
             val trusting = SourceRepository(db, Http(OkHttpClient.Builder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager).build()), app.container.box, app.contentResolver, { NOW })

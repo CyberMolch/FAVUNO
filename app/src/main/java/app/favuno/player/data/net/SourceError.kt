@@ -23,7 +23,8 @@ class CleartextBlockedException : IOException("INSECURE")
 class SizeLimitException : IOException("TOO_LARGE")
 
 fun Throwable.toSourceException(): SourceException {
-    val chain = generateSequence(this) { it.cause }.take(8).toList()
+    // Bei mehreren Serveradressen haengt OkHttp weitere Ursachen als „suppressed" an.
+    val chain = generateSequence(this) { it.cause }.take(8).flatMap { sequenceOf(it) + it.suppressed.asSequence().flatMap { s -> generateSequence(s) { c -> c.cause }.take(4) } }.toList()
     chain.filterIsInstance<SourceException>().firstOrNull()?.let { return it }
     val kind = when {
         chain.any { it is CleartextBlockedException } -> ErrorKind.INSECURE
