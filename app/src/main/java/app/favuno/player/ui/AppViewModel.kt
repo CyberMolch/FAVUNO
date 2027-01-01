@@ -99,6 +99,8 @@ class AppViewModel(val container: AppContainer, private val saved: SavedStateHan
     fun back() { setStack(current().dropLast(1)) }
     fun openTab(t: Tab) { setStack(emptyList()); saved["tab"] = t.ordinal }
     fun setTab(index: Int) { saved["tab"] = index }
+    /** Live-TV ueber Startseite oder Menue: immer mit der Senderliste. */
+    fun openLiveList() { setLiveMode(0); openTab(Tab.LIVE) }
     fun setLiveMode(mode: Int) { saved["mode"] = mode }
 
     fun selectChannel(key: String) { saved["channel"] = key }

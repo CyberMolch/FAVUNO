@@ -8,7 +8,7 @@ FAVUNO spielt Live-TV, Filme und Serien aus **eigenen** Quellen ab: Xtream-Codes
 
 ## Installieren
 
-1. Die neueste Datei aus dem Ordner [`apk`](apk) auf das Gerät laden (Android 8.0 oder neuer), zum Beispiel [FAVUNO-Player-1.0.5.apk](https://github.com/CyberMolch/FAVUNO/raw/main/apk/FAVUNO-Player-1.0.5.apk).
+1. Die neueste Datei aus dem Ordner [`apk`](apk) auf das Gerät laden (Android 8.0 oder neuer), zum Beispiel [FAVUNO-Player-1.0.6.apk](https://github.com/CyberMolch/FAVUNO/raw/main/apk/FAVUNO-Player-1.0.6.apk).
 2. Datei öffnen und die Installation aus dieser Quelle einmalig erlauben.
 
 **Aktualisieren:** neue APK einfach über die vorhandene App installieren, nicht vorher deinstallieren. Listen, Favoriten, Einstellungen und Abspielpositionen bleiben erhalten.
@@ -19,7 +19,7 @@ Selbst gebaute Debug-APKs haben dieselbe Signatur und lassen sich ebenfalls dar�
 
 - Im Vollbild links nach oben oder unten wischen: Helligkeit. Rechts: Lautstärke. Beides gilt danach in der ganzen App, auch bei der Senderliste mit Livebild. Beim Beenden der App kommen die Werte des Geräts zurück. Abschalten lässt sich das unter Einstellungen, Player.
 - Bildformat: Das Symbol oben rechts im Vollbild bietet Original, 16:9, 4:3, 21:9, Füllen und Strecken. Die Auswahl bleibt gespeichert.
-- Sender lange drücken: Sender oder ganze Kategorie ausblenden. Verwalten unter Einstellungen, Sender ausblenden. Dort lassen sich auch Film- und Serienkategorien und alle Treffer einer Suche auf einmal umschalten.
+- Sender in der Senderliste oder im Multi-EPG lange drücken: Sender oder ganze Kategorie ausblenden. Verwalten unter Einstellungen, Sender ausblenden. Dort lassen sich auch Film- und Serienkategorien und alle Treffer einer Suche auf einmal umschalten.
 - Mehrere Konten: Einstellungen, Konten und Listen. Jedes Konto hat eigene Favoriten, eigenen Verlauf und eigene ausgeblendete Sender.
 - Die Lupe bei Filme und Serien durchsucht zuerst den jeweiligen Bereich. Groß- und Kleinschreibung, Akzente und die Reihenfolge der Wörter spielen keine Rolle.
 

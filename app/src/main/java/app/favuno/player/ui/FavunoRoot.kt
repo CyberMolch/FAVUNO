@@ -211,7 +211,7 @@ private fun Main(app: AppViewModel) {
             }
         }
         // Bei offener Handytastatur gehoert der Platz dem Inhalt.
-        if (route?.screen?.full != true && (tv || !WindowInsets.isImeVisible)) Box(Modifier.onFocusChanged { barFocus = it.hasFocus }) { NavBar(if (route == null) tab else -1) { info.byBar = true; app.openTab(Tab.entries[it]) } }
+        if (route?.screen?.full != true && (tv || !WindowInsets.isImeVisible)) Box(Modifier.onFocusChanged { barFocus = it.hasFocus }) { NavBar(if (route == null) tab else -1) { info.byBar = true; if (Tab.entries[it] == Tab.LIVE) app.openLiveList() else app.openTab(Tab.entries[it]) } }
     } }
 }
 

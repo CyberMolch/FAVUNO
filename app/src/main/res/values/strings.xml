@@ -47,7 +47,6 @@
     <string name="demo_note">Du siehst erfundene Beispieldaten. Sender, Sendungen und Clips liegen in der App, es besteht keine Verbindung zu einem Anbieter.</string>
     <string name="demo_watch">Demo ansehen</string>
     <string name="details">Details</string>
-    <string name="discover_channels">Sender entdecken</string>
     <string name="duration_hours">%1$d Std.</string>
     <string name="duration_hours_minutes">%1$d Std. %2$d Min.</string>
     <string name="duration_minutes">%1$d Min.</string>
@@ -62,7 +61,6 @@
     <string name="epg_pending_note">Der Programmführer wird nach der Einrichtung im Hintergrund geladen.</string>
     <string name="epg_refresh">EPG aktualisieren</string>
     <string name="epg_updated">EPG aktualisiert</string>
-    <string name="episode_left">S%1$d · F%2$d · %3$d Min.</string>
     <string name="episode_n">Folge %1$d</string>
     <string name="episode_short">S%1$d F%2$d</string>
     <string name="episode_title">%1$d. %2$s</string>
@@ -157,10 +155,8 @@
     <string name="m3u_link_sub">Adresse deiner Wiedergabeliste</string>
     <string name="m3u_playlist">M3U-Wiedergabeliste</string>
     <string name="m3u_url">M3U-URL</string>
-    <string name="minutes_left">Noch %1$d Min.</string>
     <string name="missing_password">Bitte gib dein Passwort ein.</string>
     <string name="missing_user">Bitte gib deinen Benutzernamen ein.</string>
-    <string name="my_channels">Meine Sender</string>
     <string name="nav_epg">Multi-EPG</string>
     <string name="nav_films">Filme</string>
     <string name="nav_home">Start</string>
@@ -194,7 +190,6 @@
     <string name="notify_blocked">Benachrichtigungen sind für FAVUNO ausgeschaltet. Erinnerungen werden deshalb nicht angezeigt.</string>
     <string name="now">Jetzt</string>
     <string name="now_label">JETZT</string>
-    <string name="now_on_tv">Jetzt im TV</string>
     <string name="off">Aus</string>
     <string name="on">Ein</string>
     <string name="open_settings">Benachrichtigungen einschalten</string>

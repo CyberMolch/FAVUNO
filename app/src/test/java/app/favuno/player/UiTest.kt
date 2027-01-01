@@ -62,7 +62,7 @@ class UiTest {
     private fun awaitTag(tag: String) = rule.waitUntil(15_000) { tick(); rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
     private fun openDemo() {
         runBlocking { container.settings.update { it.copy(autoLive = false) } }
-        await("Demo ansehen"); rule.onNodeWithText("Demo ansehen").performScrollTo().performClick(); await("Meine Sender")
+        await("Demo ansehen"); rule.onNodeWithText("Demo ansehen").performScrollTo().performClick(); awaitTag("homeLive")
     }
     private fun rotate(landscape: Boolean) { RuntimeEnvironment.setQualifiers(if (landscape) "w920dp-h440dp-notlong-land-xhdpi" else "w412dp-h892dp-notlong-port-xhdpi"); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
 
@@ -92,7 +92,7 @@ class UiTest {
         rule.onNodeWithText("Lizenzen").performScrollTo().performClick(); await("Lucide (ISC)")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Datenschutz")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Startassistent")
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Meine Sender")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; awaitTag("homeLive")
         assertEquals(0, model.tab.value)
     }
 
@@ -185,6 +185,29 @@ class UiTest {
         levels.volume.resume(); assertEquals(3, audio.getStreamVolume(stream))
     }
 
+    @Test fun liveTvOeffnetImmerDieSenderliste() {
+        openDemo()
+        for (gone in listOf("Meine Sender", "Sender entdecken", "Jetzt im TV", "Weiterschauen")) assertTrue(gone, rule.onAllNodesWithText(gone).fetchSemanticsNodes().isEmpty())
+        rule.runOnUiThread { model.setLiveMode(1) }; rule.onNodeWithTag("homeLive").performClick(); await("Senderliste"); assertEquals(0, model.liveMode.value)
+        rule.runOnUiThread { model.setLiveMode(1); model.openTab(Tab.FILMS) }; await("Weiter mit Orbit 9")
+        rule.onNodeWithTag("nav1").performClick(); await("Senderliste"); assertEquals(0, model.liveMode.value)
+    }
+
+    @Test fun multiEpgZeigtNichtsAusgeblendetes() {
+        openDemo()
+        val all = runBlocking { container.db.channels().all(container.settings.current().activeSource!!) }
+        val first = all.first { it.key == "live:fjord" }
+        rule.runOnUiThread { model.openTab(Tab.EPG) }; awaitTag("epgRows")
+        fun shown(name: String) = rule.onAllNodes(hasContentDescription(name)).fetchSemanticsNodes().isNotEmpty()
+        rule.waitUntil(8_000) { tick(); shown(first.name) }
+        // Bei offenem Multi-EPG ausgeblendet: verschwindet sofort
+        rule.runOnUiThread { model.setHidden(app.favuno.player.data.db.MarkEntity.HIDDEN, listOf(first.key), true) }; rule.waitUntil(8_000) { tick(); !shown(first.name) }
+        rule.runOnUiThread { model.openTab(Tab.HOME) }; awaitTag("homeLive"); rule.runOnUiThread { model.openTab(Tab.EPG) }; awaitTag("epgRows"); assertTrue(!shown(first.name))
+        rule.runOnUiThread { model.setHidden(app.favuno.player.data.db.MarkEntity.HIDDEN, listOf(first.key), false) }; rule.waitUntil(8_000) { tick(); shown(first.name) }
+        // Ganze Kategorie
+        rule.runOnUiThread { model.setHidden(app.favuno.player.data.db.MarkEntity.HIDDEN_CATEGORY, listOf("LIVE|${first.category}"), true) }; rule.waitUntil(8_000) { tick(); !shown(first.name) }
+    }
+
     @Test fun senderAusblendenUndWiederEinblenden() {
         openDemo()
         val all = runBlocking { container.db.channels().all(container.settings.current().activeSource!!) }
@@ -228,7 +251,7 @@ class UiTest {
         rule.runOnUiThread { model.go(Screen.SETUP, "new") }; await("Willkommen bei FAVUNO")
         rule.onNodeWithText("Einrichtung starten").performScrollTo().performClick(); await("Server-URL")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Willkommen bei FAVUNO")
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; await("Meine Sender")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; awaitTag("homeLive")
         assertEquals(id, container.session.source.value!!.id)
     }
 

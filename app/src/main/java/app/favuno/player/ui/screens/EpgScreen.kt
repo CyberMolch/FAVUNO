@@ -35,6 +35,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -135,6 +136,8 @@ fun EpgScreen(app: AppViewModel) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var jump by remember { mutableIntStateOf(0) }
+    var hide by remember { mutableStateOf<ChannelEntity?>(null) }
+    hide?.let { c -> HideDialog(app, c) { hide = null } }
 
     Column(Modifier.fillMaxSize().padding(horizontal = w.pad)) {
         val days = remember(today, s.lastStart) { val last = s.lastStart?.let { Formats.zoned(it).toLocalDate() } ?: today; (0..ChronoUnit.DAYS.between(today, last).toInt().coerceIn(0, 7)).toList() }
@@ -188,7 +191,7 @@ fun EpgScreen(app: AppViewModel) {
                     items(s.channels, key = { it.key }) { c ->
                         val programs by remember(c.key, c.epgKey, start) { model.programs(c, start, end) }.collectAsStateWithLifecycle(emptyList())
                         Row(Modifier.fillMaxWidth().height(rowHeight), Arrangement.spacedBy(gap)) {
-                            Box(Modifier.width(logo).fillMaxHeight().tap(RoundedCornerShape(9.dp)) { app.openChannel(c.key) }.then(if (w.wide) Modifier else Modifier.background(Color(0xFF101B2C), RoundedCornerShape(9.dp))).semantics { contentDescription = c.name }, Alignment.Center) { ChannelLogo(c, width = 68.dp) }
+                            Box(Modifier.width(logo).fillMaxHeight().tap(RoundedCornerShape(9.dp), longLabel = stringResource(R.string.hide_action), onLongClick = { hide = c }) { app.openChannel(c.key) }.then(if (w.wide) Modifier else Modifier.background(Color(0xFF101B2C), RoundedCornerShape(9.dp))).semantics { contentDescription = c.name }, Alignment.Center) { ChannelLogo(c, width = 68.dp) }
                             Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().keepHorizontalScroll().horizontalScroll(scroll)) {
                                 Box(Modifier.width(perMinute * total).fillMaxHeight()) {
                                     if (c.epgKey == null || programs.isEmpty()) Box(Modifier.offset { IntOffset(scroll.value, 0) }.width(viewport).fillMaxHeight().background(Color(0x66182334), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp), Alignment.CenterStart) { Sub(stringResource(R.string.no_program)) }

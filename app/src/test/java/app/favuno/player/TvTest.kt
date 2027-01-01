@@ -41,6 +41,7 @@ class TvTest {
 
     private fun tick(ms: Long = 60) { rule.runOnUiThread { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)) }; rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     private fun await(text: String) = rule.waitUntil(15_000) { tick(); rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitTag(tag: String) = rule.waitUntil(15_000) { tick(); rule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
     private fun press(vararg codes: Int) = codes.forEach { code ->
         if (code == KeyEvent.KEYCODE_BACK) rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         else rule.runOnUiThread { rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); rule.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
@@ -51,7 +52,7 @@ class TvTest {
     } ?: "nichts"
     private fun openDemo() {
         runBlocking { container.settings.update { it.copy(autoLive = false) } }
-        await("Demo ansehen"); rule.onNodeWithText("Demo ansehen").performClick(); await("Meine Sender")
+        await("Demo ansehen"); rule.onNodeWithText("Demo ansehen").performClick(); awaitTag("homeLive")
         repeat(12) { tick(100) }
     }
 
