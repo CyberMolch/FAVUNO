@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -38,7 +40,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.favuno.player.R
-import app.favuno.player.data.db.ChannelEntity
 import app.favuno.player.data.db.MediaKind
 import app.favuno.player.data.db.ProgramEntity
 import app.favuno.player.domain.Account
@@ -57,14 +58,11 @@ import app.favuno.player.ui.components.HeroRadius
 import app.favuno.player.ui.components.IconBtn
 import app.favuno.player.ui.components.LiveBadge
 import app.favuno.player.ui.components.Shade
-import app.favuno.player.ui.components.Sub
-import app.favuno.player.ui.components.TrackBar
 import app.favuno.player.ui.components.initialFocus
 import app.favuno.player.ui.components.tap
 import app.favuno.player.ui.theme.LocalWindow
 import app.favuno.player.ui.theme.Sky
 import app.favuno.player.ui.theme.Type
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -76,8 +74,6 @@ import kotlinx.coroutines.flow.stateIn
 
 data class HomeState(
     val loaded: Boolean = false,
-    val hero: ChannelEntity? = null,
-    val now: Map<String, ProgramEntity> = emptyMap(),
     val film: String? = null,
     val series: String? = null,
 )
@@ -93,14 +89,7 @@ class HomeViewModel(app: AppViewModel) : ViewModel() {
     private val db = app.container.db
     val state: StateFlow<HomeState> = app.session.gate.flatMapLatest { (id, show) ->
         if (id < 0) return@flatMapLatest flowOf(HomeState())
-        val channels = combine(db.channels().observe(id, show), db.user().observeMarks(id, "favorite"), app.channelKey) { all, favs, selected ->
-            val byKey = all.associateBy { it.key }
-            val mine = favs.mapNotNull { byKey[it] }
-            val hero = selected?.let { byKey[it] } ?: db.channels().lastWatched(id, show) ?: mine.firstOrNull() ?: all.firstOrNull()
-            HomeState(true, hero)
-        }
-        val covers = combine(db.media().observeCover(id, MediaKind.MOVIE, show), db.media().observeCover(id, MediaKind.SERIES, show)) { a, b -> a?.poster to b?.poster }
-        combine(channels, nowOf(app), covers) { s, now, c -> s.copy(now = now, film = c.first, series = c.second) }
+        combine(db.media().observeCover(id, MediaKind.MOVIE, show), db.media().observeCover(id, MediaKind.SERIES, show)) { film, series -> HomeState(true, film?.poster, series?.poster) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeState())
 }
 
@@ -139,13 +128,12 @@ fun ValidityPill(app: AppViewModel) {
 fun HomeScreen(app: AppViewModel) {
     val model = viewModel { HomeViewModel(app) }
     val s by model.state.collectAsStateWithLifecycle()
-    val now by app.clock.collectAsStateWithLifecycle()
     val settings by app.settings.collectAsStateWithLifecycle()
     val w = LocalWindow.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = w.pad).padding(bottom = 16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) { val room = maxHeight; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = w.pad).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = if (w.wide) 60.dp else 68.dp), verticalAlignment = Alignment.CenterVertically) {
             // Bei wenig Breite oder grosser Schrift reicht das Symbol, damit alle Schaltflaechen Platz haben.
-            if (w.width / LocalDensity.current.fontScale < 340.dp) Image(painterResource(R.drawable.favuno_symbol), stringResource(R.string.favuno_app_name), Modifier.size(24.dp, 32.dp)) else Brand(if (w.wide) 143.dp else 116.dp)
+            if (w.width / LocalDensity.current.fontScale < 395.dp) Image(painterResource(R.drawable.favuno_symbol), stringResource(R.string.favuno_app_name), Modifier.size(24.dp, 32.dp)) else Brand(if (w.wide) 143.dp else 116.dp)
             Fill()
             ValidityPill(app)
             IconBtn(R.drawable.ic_bookmark, R.string.watchlist, 20.dp) { app.go(Screen.LIST) }
@@ -153,40 +141,33 @@ fun HomeScreen(app: AppViewModel) {
             Avatar(settings?.profileName.orEmpty()) { app.go(Screen.ACCOUNT) }
         }
         if (!s.loaded) return@Column
-        val hero: @Composable (Modifier) -> Unit = { m -> LiveCard(app, s, now, m) }
+        val hero: @Composable (Modifier) -> Unit = { m -> LiveCard(app, m) }
         val film: @Composable (Modifier) -> Unit = { m -> SmallCard(R.string.nav_films, R.drawable.ic_clapperboard, m, { Art(s.film, Modifier.fillMaxSize(), R.drawable.ic_clapperboard) }) { app.openTab(Tab.FILMS) } }
         val series: @Composable (Modifier) -> Unit = { m -> SmallCard(R.string.nav_series, R.drawable.ic_gallery_vertical_end, m, { Art(s.series, Modifier.fillMaxSize(), R.drawable.ic_gallery_vertical_end) }) { app.openTab(Tab.SERIES) } }
         if (w.wide) {
-            val h = (w.height * .62f).coerceIn(190.dp, 520.dp)
+            val h = (room - 76.dp).coerceIn(170.dp, 560.dp)
             Row(Modifier.fillMaxWidth().height(h), Arrangement.spacedBy(12.dp)) { hero(Modifier.weight(440f)); film(Modifier.weight(200f)); series(Modifier.weight(200f)) }
         } else {
-            val k = (w.width / 412.dp).coerceIn(.85f, 1.7f)
-            hero(Modifier.fillMaxWidth().height(250.dp * k))
-            Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(250.dp * k), Arrangement.spacedBy(12.dp)) { film(Modifier.weight(1f)); series(Modifier.weight(1f)) }
+            // Die Kacheln teilen sich die ganze Hoehe. Grenzen halten Motiv und Poster in Form, auf kleinen Displays wird gescrollt.
+            val width = w.width - w.pad * 2
+            val free = room - 68.dp - 12.dp - 16.dp
+            val live = (free * .46f).coerceIn(width / 1.8f, width / 1.25f)
+            val poster = (width - 12.dp) / 2
+            hero(Modifier.fillMaxWidth().height(live))
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().height((free - live).coerceIn(poster * 1.15f, poster * 1.85f)), Arrangement.spacedBy(12.dp)) { film(Modifier.weight(1f)); series(Modifier.weight(1f)) }
         }
-    }
+    } }
 }
 
+/** Festes Motiv. Sender und Sendung stehen bewusst nicht hier, sondern erst in der Senderliste. */
 @Composable
-private fun LiveCard(app: AppViewModel, s: HomeState, now: Long, modifier: Modifier) {
-    val channel = s.hero
-    val program = channel?.epgKey?.let { s.now[it] }
-    Framed(modifier.initialFocus(polite = true).tap(HeroRadius) { app.openLiveList() }.testTag("homeLive"), HeroRadius) {
-        // Platzhalter, solange die Sendung kein eigenes Bild mitbringt oder es nicht laedt.
-        Image(painterResource(R.drawable.live_platzhalter), null, Modifier.fillMaxSize(), BiasAlignment(0f, -.6f), ContentScale.Crop)
-        program?.image?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        Box(Modifier.fillMaxSize().background(Shade))
-        LiveBadge(Modifier.padding(15.dp))
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp), Arrangement.spacedBy(7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                    Heading(stringResource(R.string.nav_live), style = Type.hero)
-                    Sub(if (channel == null) stringResource(R.string.no_channels) else listOfNotNull(channel.name, program?.title).joinToString(" · "), color = Color(0xFFDEEBF7))
-                }
-                Box(Modifier.size(40.dp).background(Sky.accent, CircleShape), Alignment.Center) { Glyph(R.drawable.ic_play_fill, 17.dp, Sky.onAccent) }
-            }
-            if (program != null) TrackBar(fraction(program, now), Modifier.fillMaxWidth())
-        }
+private fun LiveCard(app: AppViewModel, modifier: Modifier) = Framed(modifier.initialFocus(polite = true).tap(HeroRadius) { app.openLiveList() }.testTag("homeLive"), HeroRadius) {
+    Image(painterResource(R.drawable.live_platzhalter), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = BiasAlignment(.7f, 0f))
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .6f to Color.Transparent, 1f to Color(0xD9060D18))))
+    LiveBadge(Modifier.padding(15.dp))
+    Row(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Heading(stringResource(R.string.nav_live), Modifier.weight(1f), Type.hero)
+        Box(Modifier.size(48.dp).background(Sky.accent, CircleShape), Alignment.Center) { Glyph(R.drawable.ic_play_fill, 20.dp, Sky.onAccent) }
     }
 }
 

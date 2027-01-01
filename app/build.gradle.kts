@@ -25,8 +25,8 @@ android {
         minSdk = 26
         targetSdk = 37
         // Für jeden ausgelieferten Folgebuild beide Werte erhöhen. Überschreibbar mit -PfavunoVersionCode / -PfavunoVersionName.
-        versionCode = (findProperty("favunoVersionCode") as String?)?.toInt() ?: 7
-        versionName = (findProperty("favunoVersionName") as String?) ?: "1.0.6"
+        versionCode = (findProperty("favunoVersionCode") as String?)?.toInt() ?: 8
+        versionName = (findProperty("favunoVersionName") as String?) ?: "1.0.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

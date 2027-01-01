@@ -8,7 +8,7 @@ FAVUNO spielt Live-TV, Filme und Serien aus **eigenen** Quellen ab: Xtream-Codes
 
 ## Installieren
 
-1. Die neueste Datei aus dem Ordner [`apk`](apk) auf das Gerät laden (Android 8.0 oder neuer), zum Beispiel [FAVUNO-Player-1.0.6.apk](https://github.com/CyberMolch/FAVUNO/raw/main/apk/FAVUNO-Player-1.0.6.apk).
+1. Die neueste Datei aus dem Ordner [`apk`](apk) auf das Gerät laden (Android 8.0 oder neuer), zum Beispiel [FAVUNO-Player-1.0.7.apk](https://github.com/CyberMolch/FAVUNO/raw/main/apk/FAVUNO-Player-1.0.7.apk).
 2. Datei öffnen und die Installation aus dieser Quelle einmalig erlauben.
 
 **Aktualisieren:** neue APK einfach über die vorhandene App installieren, nicht vorher deinstallieren. Listen, Favoriten, Einstellungen und Abspielpositionen bleiben erhalten.
